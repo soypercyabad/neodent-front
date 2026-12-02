@@ -1504,7 +1504,7 @@ export function AppointmentDetailPage() {
 
               {cita.estado?.toUpperCase() === 'NO_ASISTIO' && (
                 <Card className="border border-amber-200 bg-amber-50/80 p-5 shadow-sm">
-                  <div className="flex items-start gap-3.5">
+                  <div className="flex items-center gap-3.5">
                     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">
                       <Icon name="user" size={22} />
                     </span>
@@ -1512,7 +1512,7 @@ export function AppointmentDetailPage() {
                       <h3 className="text-base font-bold text-amber-900">
                         Cita marcada como no asistió
                       </h3>
-                      {cita.motivo && (
+                      {cita.motivo && cita.motivo.trim().toLowerCase() !== 'cita programada' && (
                         <div className="mt-3 rounded-lg border border-amber-200/80 bg-white/90 p-3.5">
                           <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
                             Motivo / Observación
@@ -1583,7 +1583,7 @@ export function AppointmentDetailPage() {
                           onClick={() => setAccionMotivo('no-asistio')}
                           disabled={procesando}
                         >
-                          No asistió
+                          Paciente No asistió
                         </Button>
                       )}
 
@@ -1736,7 +1736,7 @@ export function AppointmentDetailPage() {
                         valor={cita.especialidadNombre}
                       />
 
-                      {cita.motivo && (
+                      {cita.motivo && cita.motivo.trim().toLowerCase() !== 'cita programada' && (
                         <div className="sm:col-span-2">
                           <Dato
                             titulo={cita.estado?.toUpperCase() === 'CANCELADA' ? 'Motivo de cancelación' : 'Motivo registrado'}
