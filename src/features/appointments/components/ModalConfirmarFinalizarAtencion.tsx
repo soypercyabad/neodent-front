@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button, Icon } from '@/shared/components/ui'
 import type { DetalleCita } from '../api/citaDetalleApi'
 
@@ -38,6 +39,9 @@ export function ModalConfirmarFinalizarAtencion({
   onIrAPaso,
   procesando = false,
 }: ModalConfirmarFinalizarAtencionProps) {
+  const [enviando, setEnviando] = useState(false)
+  const bloqueado = Boolean(procesando) || enviando
+
   if (!open) return null
 
   // Validaciones de completitud según reglas clínicas
@@ -224,7 +228,7 @@ export function ModalConfirmarFinalizarAtencion({
           <Button
             type="button"
             variant="outline"
-            disabled={procesando}
+            disabled={bloqueado}
             onClick={onClose}
           >
             Volver a la atención
@@ -242,10 +246,18 @@ export function ModalConfirmarFinalizarAtencion({
             <Button
               type="button"
               variant="primary"
-              disabled={procesando}
-              onClick={onConfirmar}
+              disabled={bloqueado}
+              onClick={async () => {
+                if (bloqueado) return
+                setEnviando(true)
+                try {
+                  await onConfirmar()
+                } finally {
+                  setEnviando(false)
+                }
+              }}
             >
-              {procesando ? 'Finalizando…' : 'Finalizar atención'}
+              {bloqueado ? 'Finalizando…' : 'Finalizar atención'}
             </Button>
           )}
         </div>

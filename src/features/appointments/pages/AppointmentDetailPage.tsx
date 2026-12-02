@@ -203,14 +203,14 @@ export function AppointmentDetailPage() {
             let evo = await citaDetalleApi.obtenerEvolucion(accessToken, citaId)
             if (!evo && detalle.pacienteId) {
               const evos = await clinicalApi.listarEvoluciones(accessToken, detalle.pacienteId)
-              evo = evos.find(e => e.citaId === citaId) || evos[0] || null
+              evo = evos.find(e => e.citaId === citaId) || undefined
             }
             if (activo && evo) setEvolucionCita(evo)
           } catch {
             if (activo && detalle.pacienteId) {
               try {
                 const evos = await clinicalApi.listarEvoluciones(accessToken, detalle.pacienteId)
-                const evo = evos.find(e => e.citaId === citaId) || evos[0] || null
+                const evo = evos.find(e => e.citaId === citaId) || null
                 if (activo) setEvolucionCita(evo)
               } catch {
                 if (activo) setEvolucionCita(null)
@@ -804,7 +804,7 @@ export function AppointmentDetailPage() {
                               if (accessToken && cita.pacienteId) {
                                 const recetas = await clinicalApi.listarRecetasPaciente(accessToken, cita.pacienteId)
                                 const deEstaCita = recetas.filter(r => r.citaId === cita.idCita)
-                                const rec = deEstaCita[0] || recetas[0]
+                                const rec = deEstaCita[0]
                                 if (rec && rec.detalles?.length > 0) {
                                   itemsReceta = rec.detalles.map(d => ({
                                     nombre: d.medicamento,
@@ -994,17 +994,6 @@ export function AppointmentDetailPage() {
                         {cita.especialidadNombre || 'Consulta Odontológica'} · {cita.sedeNombre}
                       </p>
                     </div>
-
-                    {puedeIniciarAtencion && (
-                      <Button
-                        variant="primary"
-                        onClick={() => setConfirmarInicio(true)}
-                        disabled={procesando}
-                        className="gap-2 px-6 py-2.5 font-bold shadow-md self-start sm:self-center"
-                      >
-                        <span>▷ Iniciar atención</span>
-                      </Button>
-                    )}
                   </div>
 
                   <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -1129,10 +1118,10 @@ export function AppointmentDetailPage() {
                   <h3 className="font-bold text-ink text-sm sm:text-base">
                     Plan de tratamiento
                   </h3>
-                  {planesPaciente && planesPaciente.filter(p => (p.items && p.items.length > 0) || Number(p.costoTotal || 0) > 0).length > 0 ? (
+                  {planesPaciente && planesPaciente.filter(p => p.items?.some(it => it.citaId === cita.idCita)).length > 0 ? (
                     <div className="space-y-1">
                       {planesPaciente
-                        .filter(p => (p.items && p.items.length > 0) || Number(p.costoTotal || 0) > 0)
+                        .filter(p => p.items?.some(it => it.citaId === cita.idCita))
                         .map(p => (
                         <div key={p.id} className="flex items-center justify-between text-xs sm:text-sm py-1 border-b border-line last:border-b-0">
                           <span className="font-semibold text-ink">{p.nombre || `Plan #${p.id}`}</span>

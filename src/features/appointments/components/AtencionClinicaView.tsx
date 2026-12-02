@@ -72,10 +72,10 @@ const horaFormato = (fecha: string) => {
     return isNaN(d.getTime())
       ? fecha.slice(11, 16)
       : new Intl.DateTimeFormat('es-PE', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-        }).format(d)
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }).format(d)
   } catch {
     return fecha.slice(11, 16)
   }
@@ -389,8 +389,7 @@ export function AtencionClinicaView({
             observacion: h.observacion,
             estado: (h.estado as EstadoTratamiento) || 'HALLAZGO',
             codigoCondicion: h.codigoCondicion,
-            citaId: cita.idCita,
-          })
+          }, cita.idCita)
         } catch {
           // continuar con el siguiente si alguno falla
         }
@@ -400,8 +399,8 @@ export function AtencionClinicaView({
     const diag =
       hallazgosActuales.length > 0
         ? hallazgosActuales
-            .map(h => `Pieza ${h.numeroPieza}: ${h.nombreCondicion}`)
-            .join(' · ')
+          .map(h => `Pieza ${h.numeroPieza}: ${h.nombreCondicion}`)
+          .join(' · ')
         : motivoConsulta.trim() || cita.servicioNombre || 'Atención odontológica'
 
     const realizadosHoyNombres = draft.borrador.planesPropuestos
@@ -463,7 +462,7 @@ export function AtencionClinicaView({
             prioridad: p.prioridad || 'MEDIA',
             origen: p.origen || (p.piezaDental != null ? 'ODONTOGRAMA' : 'MANUAL'),
             estado: p.estado === 'REALIZADO' ? 'REALIZADO' : 'PRESUPUESTADO',
-            citaId: p.estado === 'REALIZADO' ? cita.idCita : undefined,
+            citaId: cita.idCita,
           })),
         })
       } catch {
@@ -562,7 +561,9 @@ export function AtencionClinicaView({
   // Hallazgos de esta sesión que todavía no han sido vinculados al Plan de tratamiento
   const hallazgosSinPlan = useMemo(() => {
     return hallazgosActuales.filter(
-      h => !planesPropuestos.some(p => p.hallazgoId === h.id),
+      h =>
+        !h.nombreCondicion.toLowerCase().includes('sano') &&
+        !planesPropuestos.some(p => p.hallazgoId === h.id),
     )
   }, [hallazgosActuales, planesPropuestos])
 
@@ -727,57 +728,57 @@ export function AtencionClinicaView({
                     .find(p => p.numeroPieza === h.numeroPieza)
                     ?.nombre?.replace(/\s*\(\d+\)$/, '')
                   return (
-                  <tr key={h.id || i} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-3.5 py-2.5 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2 py-0.5 shrink-0">
-                          Nº {h.numeroPieza}
-                        </span>
-                        {nombrePiezaCatalogo && (
-                          <span className="text-xs text-muted font-medium truncate max-w-[140px]">
-                            {nombrePiezaCatalogo}
+                    <tr key={h.id || i} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2 py-0.5 shrink-0">
+                            Nº {h.numeroPieza}
                           </span>
+                          {nombrePiezaCatalogo && (
+                            <span className="text-xs text-muted font-medium truncate max-w-[140px]">
+                              {nombrePiezaCatalogo}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="size-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: h.colorHexadecimal || '#EF4444' }}
+                          />
+                          <span className="font-bold text-ink">
+                            {h.nombreCondicion || 'Hallazgo'}
+                          </span>
+                        </div>
+                        {h.observacion && (
+                          <p className="text-[11px] text-ink-soft mt-0.5 pl-4.5">
+                            {h.observacion}
+                          </p>
                         )}
-                      </div>
-                    </td>
-                    <td className="px-3.5 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="size-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: h.colorHexadecimal || '#EF4444' }}
-                        />
-                        <span className="font-bold text-ink">
-                          {h.nombreCondicion || 'Hallazgo'}
-                        </span>
-                      </div>
-                      {h.observacion && (
-                        <p className="text-[11px] text-ink-soft mt-0.5 pl-4.5">
-                          {h.observacion}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-ink-soft whitespace-nowrap">
-                      {h.superficie === 'GENERAL' || !h.superficie
-                        ? 'Toda la pieza'
-                        : `Cara ${h.superficie.toLowerCase()}`}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        title="Eliminar hallazgo de esta sesión"
-                        onClick={() =>
-                          setConfirmarEliminar({
-                            tipo: 'HALLAZGO',
-                            id: h.id,
-                            label: `Pieza ${h.numeroPieza} · ${h.nombreCondicion || 'Hallazgo'}`,
-                          })
-                        }
-                        className="inline-grid size-7 place-items-center rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </td>
-                  </tr>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-ink-soft whitespace-nowrap">
+                        {h.superficie === 'GENERAL' || !h.superficie
+                          ? 'Toda la pieza'
+                          : `Cara ${h.superficie.toLowerCase()}`}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          title="Eliminar hallazgo de esta sesión"
+                          onClick={() =>
+                            setConfirmarEliminar({
+                              tipo: 'HALLAZGO',
+                              id: h.id,
+                              label: `Pieza ${h.numeroPieza} · ${h.nombreCondicion || 'Hallazgo'}`,
+                            })
+                          }
+                          className="inline-grid size-7 place-items-center rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </td>
+                    </tr>
                   )
                 })}
               </tbody>
@@ -794,11 +795,52 @@ export function AtencionClinicaView({
         <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
           Hallazgos previos en historial
         </h4>
-        <p className="mt-2 text-xs text-muted">
-          {odontograma?.piezas && odontograma.piezas.length > 0
-            ? `${odontograma.piezas.length} hallazgo(s) registrados en atenciones anteriores.`
-            : 'Sin registros patológicos anteriores. Esta es la primera evaluación registrada del paciente.'}
-        </p>
+        {odontograma?.piezas && odontograma.piezas.length > 0 ? (
+          <div className="mt-2.5 overflow-x-auto rounded-xl border border-line">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 text-[11px] font-semibold text-ink-soft border-b border-line">
+                <tr>
+                  <th className="px-3.5 py-2.5">Pieza</th>
+                  <th className="px-3.5 py-2.5">Condición clínica</th>
+                  <th className="px-3.5 py-2.5">Área afectada</th>
+                  <th className="px-3.5 py-2.5">Observación</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line bg-white">
+                {odontograma.piezas.map((p, idx) => (
+                  <tr key={`${p.numeroPieza}-${p.superficie || 'GENERAL'}-${idx}`} className="hover:bg-slate-50/50">
+                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                      <span className="inline-flex items-center rounded-md border border-line bg-slate-50 px-2 py-0.5 font-bold text-ink">
+                        N° {p.numeroPieza}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-2.5 font-semibold text-ink">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="size-2 rounded-full shrink-0"
+                          style={{ backgroundColor: p.colorHexadecimal || '#64748B' }}
+                        />
+                        {p.nombreCondicion}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-ink-soft whitespace-nowrap">
+                      {p.superficie && p.superficie !== 'GENERAL'
+                        ? `Cara ${p.superficie.toLowerCase()}`
+                        : 'Toda la pieza'}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-ink-soft">
+                      {p.observacion || <span className="italic text-muted">Sin observaciones</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-muted">
+            Sin registros patológicos anteriores. Esta es la primera evaluación registrada del paciente.
+          </p>
+        )}
       </div>
     </div>
   )
@@ -1036,11 +1078,10 @@ export function AtencionClinicaView({
                 key={tab.id}
                 type="button"
                 onClick={() => setTabActiva(tab.id)}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border ${
-                  active
+                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer border ${active
                     ? 'border-brand bg-blue-50/50 text-brand shadow-2xs ring-1 ring-brand/30 font-bold'
                     : 'border-line/70 bg-white text-ink-soft hover:bg-slate-50 hover:text-ink hover:border-line'
-                }`}
+                  }`}
               >
                 {tab.completo ? (
                   <span className="grid size-5 place-items-center rounded-full bg-emerald-600 text-white font-bold shadow-2xs">
@@ -1048,11 +1089,10 @@ export function AtencionClinicaView({
                   </span>
                 ) : (
                   <span
-                    className={`grid size-5 place-items-center rounded-full border text-[11px] font-bold ${
-                      active
+                    className={`grid size-5 place-items-center rounded-full border text-[11px] font-bold ${active
                         ? 'border-brand text-brand bg-white'
                         : 'border-slate-300 text-ink-soft bg-slate-50'
-                    }`}
+                      }`}
                   >
                     {tab.paso}
                   </span>
@@ -1092,9 +1132,8 @@ export function AtencionClinicaView({
                     placeholder="Ej.: Dolor dental, molestia al masticar, revisión periódica..."
                   />
                   <p
-                    className={`mt-1 text-right text-[11px] font-medium ${
-                      motivoConsulta.length >= 180 ? 'text-amber-600' : 'text-muted'
-                    }`}
+                    className={`mt-1 text-right text-[11px] font-medium ${motivoConsulta.length >= 180 ? 'text-amber-600' : 'text-muted'
+                      }`}
                   >
                     {motivoConsulta.length} / 200
                   </p>
@@ -1112,9 +1151,8 @@ export function AtencionClinicaView({
                     onChange={e => setEnfermedadActual(e.target.value)}
                   />
                   <p
-                    className={`mt-1 text-right text-[11px] font-medium ${
-                      enfermedadActual.length >= 900 ? 'text-amber-600' : 'text-muted'
-                    }`}
+                    className={`mt-1 text-right text-[11px] font-medium ${enfermedadActual.length >= 900 ? 'text-amber-600' : 'text-muted'
+                      }`}
                   >
                     {enfermedadActual.length} / 1000
                   </p>
@@ -1186,9 +1224,8 @@ export function AtencionClinicaView({
                       <Icon
                         name="chevronDown"
                         size={15}
-                        className={`transition-transform duration-200 ${
-                          verHallazgosEnEvolucion ? 'rotate-180' : ''
-                        }`}
+                        className={`transition-transform duration-200 ${verHallazgosEnEvolucion ? 'rotate-180' : ''
+                          }`}
                       />
                     </button>
 
@@ -1238,9 +1275,8 @@ export function AtencionClinicaView({
                     onChange={e => setNotaEvolucion(e.target.value)}
                   />
                   <p
-                    className={`mt-1 text-right text-[11px] font-medium ${
-                      notaEvolucion.length >= 1800 ? 'text-amber-600' : 'text-muted'
-                    }`}
+                    className={`mt-1 text-right text-[11px] font-medium ${notaEvolucion.length >= 1800 ? 'text-amber-600' : 'text-muted'
+                      }`}
                   >
                     {notaEvolucion.length} / 2000
                   </p>
@@ -1259,9 +1295,8 @@ export function AtencionClinicaView({
                     onChange={e => setIndicacionesPaciente(e.target.value)}
                   />
                   <p
-                    className={`mt-1 text-right text-[11px] font-medium ${
-                      indicacionesPaciente.length >= 900 ? 'text-amber-600' : 'text-muted'
-                    }`}
+                    className={`mt-1 text-right text-[11px] font-medium ${indicacionesPaciente.length >= 900 ? 'text-amber-600' : 'text-muted'
+                      }`}
                   >
                     {indicacionesPaciente.length} / 1000
                   </p>
@@ -1426,20 +1461,18 @@ export function AtencionClinicaView({
                     <button
                       type="button"
                       onClick={() => setSubTabPlanReceta('PLAN')}
-                      className={`inline-flex items-center gap-2 pb-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
-                        subTabPlanReceta === 'PLAN'
+                      className={`inline-flex items-center gap-2 pb-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${subTabPlanReceta === 'PLAN'
                           ? 'border-brand text-brand'
                           : 'border-transparent text-ink-soft hover:text-ink'
-                      }`}
+                        }`}
                     >
                       <Icon name="clipboard" size={15} />
                       <span>Plan de tratamiento</span>
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                          subTabPlanReceta === 'PLAN'
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${subTabPlanReceta === 'PLAN'
                             ? 'bg-brand/10 text-brand'
                             : 'bg-slate-100 text-ink-soft'
-                        }`}
+                          }`}
                       >
                         {totalRegistrosPlan}
                       </span>
@@ -1448,20 +1481,18 @@ export function AtencionClinicaView({
                     <button
                       type="button"
                       onClick={() => setSubTabPlanReceta('RECETA')}
-                      className={`inline-flex items-center gap-2 pb-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
-                        subTabPlanReceta === 'RECETA'
+                      className={`inline-flex items-center gap-2 pb-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${subTabPlanReceta === 'RECETA'
                           ? 'border-brand text-brand'
                           : 'border-transparent text-ink-soft hover:text-ink'
-                      }`}
+                        }`}
                     >
                       <Icon name="pill" size={15} />
                       <span>Receta médica</span>
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                          subTabPlanReceta === 'RECETA'
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${subTabPlanReceta === 'RECETA'
                             ? 'bg-brand/10 text-brand'
                             : 'bg-slate-100 text-ink-soft'
-                        }`}
+                          }`}
                       >
                         {recetasSesion.length}
                       </span>
@@ -1585,23 +1616,21 @@ export function AtencionClinicaView({
                                   <p className="font-bold text-ink">{item.tratamiento}</p>
                                   <p className="text-[11px] text-ink-soft mt-0.5">
                                     {item.diagnostico
-                                      ? `${item.diagnostico} · ${
-                                          item.superficie && item.superficie !== 'GENERAL'
-                                            ? `Cara ${item.superficie.toLowerCase()}`
-                                            : 'Toda la pieza'
-                                        }`
+                                      ? `${item.diagnostico} · ${item.superficie && item.superficie !== 'GENERAL'
+                                        ? `Cara ${item.superficie.toLowerCase()}`
+                                        : 'Toda la pieza'
+                                      }`
                                       : 'Registro manual'}
                                   </p>
                                 </td>
                                 <td className="px-3.5 py-3 whitespace-nowrap align-top">
                                   <span
-                                    className={`text-xs font-bold ${
-                                      item.prioridad === 'ALTA'
+                                    className={`text-xs font-bold ${item.prioridad === 'ALTA'
                                         ? 'text-amber-600'
                                         : item.prioridad === 'BAJA'
                                           ? 'text-slate-500'
                                           : 'text-ink-soft'
-                                    }`}
+                                      }`}
                                   >
                                     {item.prioridad === 'ALTA'
                                       ? 'Alta'
@@ -1648,7 +1677,13 @@ export function AtencionClinicaView({
                             ))}
 
                             {/* 2. Ítems de planes previos guardados en BD */}
-                            {itemsBdPlan.map(it => {
+                            {itemsBdPlan
+                              .filter(
+                                it =>
+                                  it.estado !== 'CANCELADO' &&
+                                  (it.estado !== 'REALIZADO' || it.citaId === cita.idCita),
+                              )
+                              .map(it => {
                               const prioridadTexto =
                                 it.prioridad === 'ALTA'
                                   ? 'Alta'
@@ -1662,30 +1697,27 @@ export function AtencionClinicaView({
                               return (
                                 <tr
                                   key={`bd-${it.id}`}
-                                  className={`transition-colors ${
-                                    it.estado === 'CANCELADO'
+                                  className={`transition-colors ${it.estado === 'CANCELADO'
                                       ? 'bg-slate-50/50 opacity-65'
                                       : 'bg-white hover:bg-slate-50/70'
-                                  }`}
+                                    }`}
                                 >
                                   <td className="px-3.5 py-3 font-extrabold text-brand whitespace-nowrap align-top">
                                     {it.numeroPieza ? it.numeroPieza : 'General'}
                                   </td>
                                   <td className="px-3.5 py-3 align-top">
                                     <p
-                                      className={`font-bold text-ink ${
-                                        it.estado === 'CANCELADO' ? 'line-through' : ''
-                                      }`}
+                                      className={`font-bold text-ink ${it.estado === 'CANCELADO' ? 'line-through' : ''
+                                        }`}
                                     >
                                       {it.procedimientoSugerido || it.servicioNombre || 'Tratamiento'}
                                     </p>
                                     <p className="text-[11px] text-ink-soft mt-0.5">
                                       {it.diagnostico
-                                        ? `${it.diagnostico}${
-                                            it.superficie && it.superficie !== 'GENERAL'
-                                              ? ` · Cara ${it.superficie.toLowerCase()}`
-                                              : ''
-                                          }`
+                                        ? `${it.diagnostico}${it.superficie && it.superficie !== 'GENERAL'
+                                          ? ` · Cara ${it.superficie.toLowerCase()}`
+                                          : ''
+                                        }`
                                         : it.origen === 'MANUAL'
                                           ? 'Registro manual'
                                           : 'Plan previo'}
@@ -1693,13 +1725,12 @@ export function AtencionClinicaView({
                                   </td>
                                   <td className="px-3.5 py-3 whitespace-nowrap align-top">
                                     <span
-                                      className={`text-xs font-bold ${
-                                        prioridadTexto === 'Alta'
+                                      className={`text-xs font-bold ${prioridadTexto === 'Alta'
                                           ? 'text-amber-600'
                                           : prioridadTexto === 'Baja'
                                             ? 'text-slate-500'
                                             : 'text-ink-soft'
-                                      }`}
+                                        }`}
                                     >
                                       {prioridadTexto}
                                     </span>
@@ -1758,7 +1789,7 @@ export function AtencionClinicaView({
                                         ✓ Ejecutado
                                       </span>
                                     ) : (
-                                      <span className="text-[11px] text-muted">—</span>
+                                      <span className="text-[11px] text-muted">-</span>
                                     )}
                                   </td>
                                 </tr>
@@ -1950,17 +1981,15 @@ export function AtencionClinicaView({
               <button
                 type="button"
                 onClick={() => setTabActiva('ANAMNESIS')}
-                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                  tabActiva === 'ANAMNESIS' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
-                }`}
+                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${tabActiva === 'ANAMNESIS' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`grid size-5 place-items-center rounded-full border shrink-0 ${
-                      checkTab1
+                    className={`grid size-5 place-items-center rounded-full border shrink-0 ${checkTab1
                         ? 'border-emerald-500 text-emerald-600 bg-emerald-50'
                         : 'border-slate-300 text-slate-400 bg-white'
-                    }`}
+                      }`}
                   >
                     <Icon name="check" size={11} />
                   </span>
@@ -1978,17 +2007,15 @@ export function AtencionClinicaView({
               <button
                 type="button"
                 onClick={() => setTabActiva('ODONTOGRAMA')}
-                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                  tabActiva === 'ODONTOGRAMA' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
-                }`}
+                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${tabActiva === 'ODONTOGRAMA' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`grid size-5 place-items-center rounded-full border shrink-0 ${
-                      checkTab2
+                    className={`grid size-5 place-items-center rounded-full border shrink-0 ${checkTab2
                         ? 'border-emerald-500 text-emerald-600 bg-emerald-50'
                         : 'border-slate-300 text-slate-400 bg-white'
-                    }`}
+                      }`}
                   >
                     <Icon name="check" size={11} />
                   </span>
@@ -2008,9 +2035,8 @@ export function AtencionClinicaView({
               <button
                 type="button"
                 onClick={() => setTabActiva('EVOLUCION')}
-                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                  tabActiva === 'EVOLUCION' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
-                }`}
+                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${tabActiva === 'EVOLUCION' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   {checkTab3 ? (
@@ -2025,9 +2051,8 @@ export function AtencionClinicaView({
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-ink truncate">Evolución</p>
                     <p
-                      className={`text-[11px] truncate ${
-                        checkTab3 ? 'text-ink-soft' : 'font-semibold text-amber-700'
-                      }`}
+                      className={`text-[11px] truncate ${checkTab3 ? 'text-ink-soft' : 'font-semibold text-amber-700'
+                        }`}
                     >
                       {checkTab3 ? 'Completo' : 'Nota clínica pendiente'}
                     </p>
@@ -2040,17 +2065,15 @@ export function AtencionClinicaView({
               <button
                 type="button"
                 onClick={() => setTabActiva('PLAN_RECETA')}
-                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                  tabActiva === 'PLAN_RECETA' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
-                }`}
+                className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${tabActiva === 'PLAN_RECETA' ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`grid size-5 place-items-center rounded-full border shrink-0 ${
-                      totalRegistrosPlan > 0 || recetasSesion.length > 0
+                    className={`grid size-5 place-items-center rounded-full border shrink-0 ${totalRegistrosPlan > 0 || recetasSesion.length > 0
                         ? 'border-emerald-500 text-emerald-600 bg-emerald-50'
                         : 'border-slate-300 text-slate-400 bg-white'
-                    }`}
+                      }`}
                   >
                     <Icon name="check" size={11} />
                   </span>
@@ -2059,15 +2082,15 @@ export function AtencionClinicaView({
                     <p className="text-[11px] text-ink-soft truncate">
                       {totalRegistrosPlan > 0 || recetasSesion.length > 0
                         ? [
-                            totalRegistrosPlan > 0
-                              ? `${totalRegistrosPlan} ${totalRegistrosPlan === 1 ? 'tratamiento' : 'tratamientos'}`
-                              : null,
-                            recetasSesion.length > 0
-                              ? `${recetasSesion.length} ${recetasSesion.length === 1 ? 'medicamento' : 'medicamentos'}`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')
+                          totalRegistrosPlan > 0
+                            ? `${totalRegistrosPlan} ${totalRegistrosPlan === 1 ? 'tratamiento' : 'tratamientos'}`
+                            : null,
+                          recetasSesion.length > 0
+                            ? `${recetasSesion.length} ${recetasSesion.length === 1 ? 'medicamento' : 'medicamentos'}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
                         : 'Opcional'}
                     </p>
                   </div>

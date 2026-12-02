@@ -265,7 +265,7 @@ export function DefinirTratamientoModal({
                 Hallazgo vinculado · Solo lectura
               </p>
               <p className="text-sm font-extrabold text-ink">
-                Pieza {infoHallazgo.pieza} — {infoHallazgo.diagnostico}
+                Pieza {infoHallazgo.pieza} - {infoHallazgo.diagnostico}
               </p>
               <p className="text-xs text-ink-soft">
                 {formatearCara(infoHallazgo.superficie)} · Origen: odontograma

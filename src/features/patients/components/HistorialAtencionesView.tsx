@@ -232,8 +232,9 @@ export function HistorialAtencionesView({
       }
 
       if (filtroTipo === 'CON_RECETA') {
-        const tieneReceta = Boolean(at.indicaciones && at.indicaciones.trim()) ||
-          recetas.some(r => r.id === at.citaId)
+        const tieneReceta =
+          Boolean(at.indicaciones?.includes('[Receta Médica]:')) ||
+          recetas.some(r => r.citaId === at.citaId)
         if (!tieneReceta) return false
       }
 
@@ -312,7 +313,7 @@ export function HistorialAtencionesView({
   const documentosAtencion = useMemo(() => {
     if (!atencionActiva) return documentos
     const deCita = documentos.filter(d => d.citaId === atencionActiva.citaId)
-    return deCita.length > 0 ? deCita : documentos
+    return deCita
   }, [documentos, atencionActiva])
 
   // Documentos filtrados para la galería radiográfica
@@ -715,6 +716,91 @@ export function HistorialAtencionesView({
                           onLimpiarPieza={async () => {}}
                         />
                       </div>
+
+                      {/* SEPARACIÓN DE HALLAZGOS: EN ESTA ATENCIÓN VS PREEXISTENTES */}
+                      {odontograma?.piezas && odontograma.piezas.length > 0 && (() => {
+                        const deEstaCita = odontograma.piezas.filter(
+                          p => atencionActiva.citaId && p.citaId === atencionActiva.citaId,
+                        )
+                        const preexistentes = odontograma.piezas.filter(
+                          p => !atencionActiva.citaId || p.citaId !== atencionActiva.citaId,
+                        )
+                        return (
+                          <div className="space-y-4">
+                            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                              <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                                Hallazgos registrados en esta atención ({deEstaCita.length})
+                              </h4>
+                              {deEstaCita.length > 0 ? (
+                                <div className="mt-2.5 overflow-x-auto rounded-xl border border-emerald-200/80 bg-white">
+                                  <table className="w-full text-left text-xs">
+                                    <thead className="bg-emerald-50/70 text-[11px] font-semibold text-emerald-900 border-b border-emerald-200/80">
+                                      <tr>
+                                        <th className="px-3.5 py-2">Pieza</th>
+                                        <th className="px-3.5 py-2">Condición clínica</th>
+                                        <th className="px-3.5 py-2">Área afectada</th>
+                                        <th className="px-3.5 py-2">Observación</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-line">
+                                      {deEstaCita.map((p, idx) => (
+                                        <tr key={`cita-${p.numeroPieza}-${p.superficie || 'GENERAL'}-${idx}`}>
+                                          <td className="px-3.5 py-2 font-bold text-ink">N° {p.numeroPieza}</td>
+                                          <td className="px-3.5 py-2 font-semibold text-ink">{p.nombreCondicion}</td>
+                                          <td className="px-3.5 py-2 text-ink-soft">
+                                            {p.superficie && p.superficie !== 'GENERAL' ? `Cara ${p.superficie.toLowerCase()}` : 'Toda la pieza'}
+                                          </td>
+                                          <td className="px-3.5 py-2 text-ink-soft">{p.observacion || 'Sin observaciones'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ) : (
+                                <p className="mt-2 text-xs text-emerald-900/70">
+                                  No se registraron hallazgos nuevos en esta atención.
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="rounded-xl border border-line bg-slate-50/60 p-4">
+                              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-soft">
+                                Hallazgos preexistentes de citas anteriores ({preexistentes.length})
+                              </h4>
+                              {preexistentes.length > 0 ? (
+                                <div className="mt-2.5 overflow-x-auto rounded-xl border border-line bg-white">
+                                  <table className="w-full text-left text-xs">
+                                    <thead className="bg-slate-50 text-[11px] font-semibold text-ink-soft border-b border-line">
+                                      <tr>
+                                        <th className="px-3.5 py-2">Pieza</th>
+                                        <th className="px-3.5 py-2">Condición clínica</th>
+                                        <th className="px-3.5 py-2">Área afectada</th>
+                                        <th className="px-3.5 py-2">Observación</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-line">
+                                      {preexistentes.map((p, idx) => (
+                                        <tr key={`prev-${p.numeroPieza}-${p.superficie || 'GENERAL'}-${idx}`}>
+                                          <td className="px-3.5 py-2 font-bold text-ink">N° {p.numeroPieza}</td>
+                                          <td className="px-3.5 py-2 font-semibold text-ink">{p.nombreCondicion}</td>
+                                          <td className="px-3.5 py-2 text-ink-soft">
+                                            {p.superficie && p.superficie !== 'GENERAL' ? `Cara ${p.superficie.toLowerCase()}` : 'Toda la pieza'}
+                                          </td>
+                                          <td className="px-3.5 py-2 text-ink-soft">{p.observacion || 'Sin observaciones'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ) : (
+                                <p className="mt-2 text-xs text-muted">
+                                  Sin hallazgos preexistentes registrados.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })()}
                     </div>
                   )}
 
@@ -849,7 +935,11 @@ export function HistorialAtencionesView({
 
                   {/* SUBTAB 4: PLAN Y RECETA */}
                   {subTabActivo === 'PLAN_RECETA' && (() => {
-                    const todosItemsPlan = planesTratamiento.flatMap(p => p.items || [])
+                    const todosItemsPlan = atencionActiva.citaId
+                      ? planesTratamiento
+                          .flatMap(p => p.items || [])
+                          .filter(it => it.citaId === atencionActiva.citaId)
+                      : []
                     // Separar receta médica e indicaciones generales para lectura limpia
                     const rawIndic = atencionActiva.indicaciones || ''
                     const lineasRecetaParseadas: string[] = []

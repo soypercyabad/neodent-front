@@ -101,6 +101,7 @@ export interface PiezaDentalDetalle {
   observacion?: string
   estado?: 'HALLAZGO' | 'PRESUPUESTADO' | 'PROGRAMADO' | 'REALIZADO'
   fecha: string
+  citaId?: number | null
 }
 
 export interface OdontogramaResponse {
@@ -322,8 +323,9 @@ export const clinicalApi = {
     })
   },
 
-  obtenerOdontograma(token: string, pacienteId: number): Promise<OdontogramaResponse> {
-    return apiRequest<OdontogramaResponse>(`/api/pacientes/${pacienteId}/odontograma`, {
+  obtenerOdontograma(token: string, pacienteId: number, citaId?: number): Promise<OdontogramaResponse> {
+    const q = citaId ? `?citaId=${citaId}` : ''
+    return apiRequest<OdontogramaResponse>(`/api/pacientes/${pacienteId}/odontograma${q}`, {
       accessToken: token,
       method: 'GET',
     })
@@ -333,8 +335,10 @@ export const clinicalApi = {
     token: string,
     pacienteId: number,
     data: ActualizarPiezaRequest,
+    citaId?: number,
   ): Promise<OdontogramaResponse> {
-    return apiRequest<OdontogramaResponse>(`/api/pacientes/${pacienteId}/odontograma/pieza`, {
+    const q = citaId ? `?citaId=${citaId}` : ''
+    return apiRequest<OdontogramaResponse>(`/api/pacientes/${pacienteId}/odontograma/pieza${q}`, {
       accessToken: token,
       method: 'POST',
       body: JSON.stringify(data),
@@ -346,9 +350,13 @@ export const clinicalApi = {
     pacienteId: number,
     numeroPieza: number,
     superficie?: string,
+    citaId?: number,
   ): Promise<OdontogramaResponse> {
-    const url = `/api/pacientes/${pacienteId}/odontograma/pieza/${numeroPieza}${superficie ? `?superficie=${encodeURIComponent(superficie)}` : ''
-      }`
+    const params = new URLSearchParams()
+    if (superficie) params.set('superficie', superficie)
+    if (citaId) params.set('citaId', String(citaId))
+    const q = params.toString() ? `?${params.toString()}` : ''
+    const url = `/api/pacientes/${pacienteId}/odontograma/pieza/${numeroPieza}${q}`
     return apiRequest<OdontogramaResponse>(url, {
       accessToken: token,
       method: 'DELETE',
