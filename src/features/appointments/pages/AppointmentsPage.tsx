@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { exportToExcel } from '@/shared/lib/exportExcel'
 import { motion } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -76,10 +77,14 @@ export function AppointmentsPage() {
   const [totalElementos, setTotalElementos] = useState(0)
   const [totalPaginas, setTotalPaginas] = useState(1)
   const [query, setQuery] = useState('')
-  const [day, setDay] = useState('')
+  const [fechaDesde, setFechaDesde] = useState('')
+  const [fechaHasta, setFechaHasta] = useState('')
   const [estado, setEstado] = useState('')
   const [vista, setVista] = useState('')
   const [filtroSede, setFiltroSede] = useState<string>('')
+  const [filtroServicio, setFiltroServicio] = useState<string>('')
+  const [filtroOdontologo, setFiltroOdontologo] = useState<string>('')
+  const [exportando, setExportando] = useState(false)
   const [sedes, setSedes] = useState<Array<{ id: number; nombre: string }>>([])
   const [pagina, setPagina] = useState(1)
   const [sortColumn, setSortColumn] = useState<string>('fechaHoraInicio')
@@ -87,6 +92,12 @@ export function AppointmentsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actualizacion, setActualizacion] = useState(0)
+  const hayFiltrosLocales = Boolean(
+    (fechaDesde && fechaDesde !== fechaHasta) ||
+    (fechaHasta && fechaDesde !== fechaHasta) ||
+    filtroOdontologo ||
+    filtroServicio,
+  )
 
   useEffect(() => {
     if (!accessToken) return
@@ -130,9 +141,9 @@ export function AppointmentsPage() {
 
       try {
         const respuesta = await citaDetalleApi.agenda(accessToken, {
-          page: Math.max(0, pagina - 1),
-          size: POR_PAGINA,
-          fecha: day || undefined,
+          page: hayFiltrosLocales ? 0 : Math.max(0, pagina - 1),
+          size: hayFiltrosLocales ? 1000 : POR_PAGINA,
+          fecha: fechaDesde && fechaDesde === fechaHasta ? fechaDesde : undefined,
           estado: estado || undefined,
           vista: vista || undefined,
           buscar: query.trim() || undefined,
@@ -155,7 +166,95 @@ export function AppointmentsPage() {
 
     void cargar()
     return () => { activo = false }
-  }, [accessToken, pagina, query, day, estado, vista, filtroSede, sortColumn, sortDirection, actualizacion])
+  }, [accessToken, pagina, query, fechaDesde, fechaHasta, estado, vista, filtroSede, filtroOdontologo, filtroServicio, hayFiltrosLocales, sortColumn, sortDirection, actualizacion])
+
+  const cumpleRangoFecha = (fechaIso: string) => {
+    const f = fechaIso.slice(0, 10)
+    if (fechaDesde && f < fechaDesde) return false
+    if (fechaHasta && f > fechaHasta) return false
+    return true
+  }
+
+  const citasVisibles = citas.filter(c => {
+    if (!cumpleRangoFecha(c.fechaHoraInicio)) return false
+    if (filtroServicio && c.servicioNombre !== filtroServicio) return false
+    if (filtroOdontologo && c.odontologoNombre !== filtroOdontologo) return false
+    return true
+  })
+
+  const citasPaginadas = hayFiltrosLocales
+    ? citasVisibles.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
+    : citasVisibles
+
+  const totalMostrado = hayFiltrosLocales ? citasVisibles.length : totalElementos
+  const paginasMostradas = hayFiltrosLocales
+    ? Math.max(1, Math.ceil(citasVisibles.length / POR_PAGINA))
+    : totalPaginas
+
+  const serviciosDisponibles = Array.from(
+    new Set(citas.map(c => c.servicioNombre).filter(Boolean)),
+  ).sort()
+
+  const odontologosDisponibles = Array.from(
+    new Set(citas.map(c => c.odontologoNombre).filter(Boolean)),
+  ).sort()
+
+  const descargarReporte = async () => {
+    if (!accessToken || exportando) return
+    setExportando(true)
+    try {
+      const respuesta = await citaDetalleApi.agenda(accessToken, {
+        page: 0,
+        size: 1000,
+        fecha: fechaDesde && fechaDesde === fechaHasta ? fechaDesde : undefined,
+        estado: estado || undefined,
+        vista: vista || undefined,
+        buscar: query.trim() || undefined,
+        sedeId: filtroSede ? Number(filtroSede) : undefined,
+        sortBy: sortColumn,
+        direction: sortDirection,
+      })
+
+      const lista = (respuesta.contenido || []).filter(c => {
+        if (!cumpleRangoFecha(c.fechaHoraInicio)) return false
+        if (filtroServicio && c.servicioNombre !== filtroServicio) return false
+        if (filtroOdontologo && c.odontologoNombre !== filtroOdontologo) return false
+        return true
+      })
+
+      if (lista.length === 0) {
+        setAviso({
+          tipo: 'warning',
+          texto: 'No existen registros de citas para descargar con los filtros aplicados.',
+        })
+        return
+      }
+
+      const filas = lista.map(c => ({
+        Código: `ND-${String(c.idCita).padStart(6, '0')}`,
+        Fecha: fechaFormato(c.fechaHoraInicio),
+        Hora: horaFormato(c.fechaHoraInicio),
+        Paciente: c.pacienteNombre,
+        'Tipo de documento': (c as { pacienteTipoDocumento?: string }).pacienteTipoDocumento || '-',
+        'Número de documento': c.pacienteNumeroDocumento || '-',
+        Odontólogo: c.odontologoNombre,
+        Sede: c.sedeNombre || '-',
+        'Servicio programado': c.servicioNombre,
+        'Servicio realizado': c.estado === 'ATENDIDA' ? c.servicioNombre : '-',
+        Estado: c.estado,
+        'Duración (min)': c.duracionMinutos ?? 30,
+      }))
+
+      exportToExcel(filas, 'Citas', `reporte-citas-${new Date().toISOString().slice(0, 10)}`)
+    } catch (e) {
+      setAviso({
+        tipo: 'error',
+        texto: e instanceof Error ? e.message : 'No se pudo generar el reporte de citas.',
+      })
+    } finally {
+      setExportando(false)
+    }
+  }
 
   const inicio = (pagina - 1) * POR_PAGINA
 
@@ -171,6 +270,14 @@ export function AppointmentsPage() {
                 Programar cita
               </Button>
             )}
+            <Button
+              variant="outline"
+              icon="download"
+              onClick={() => void descargarReporte()}
+              disabled={exportando || loading}
+            >
+              {exportando ? 'Exportando…' : 'Descargar reporte'}
+            </Button>
             <Button variant="ghost" onClick={() => setActualizacion(n => n + 1)} disabled={loading} aria-label="Actualizar citas" tooltip="Actualizar citas" className="px-3">
               <Icon name="refreshCw" size={17} className={loading ? 'animate-spin' : ''} />
             </Button>
@@ -199,14 +306,27 @@ export function AppointmentsPage() {
 
           <div className="flex flex-wrap items-center gap-2.5">
             <AnimatedDatePicker
-              label="Filtrar por fecha"
-              placeholder="Filtrar por fecha"
-              value={day}
+              label="Desde"
+              placeholder="Desde"
+              value={fechaDesde}
+              max={fechaHasta || undefined}
               onChange={val => {
-                setDay(val)
+                setFechaDesde(val)
                 setPagina(1)
               }}
-              className="w-full sm:w-auto sm:min-w-[10.5rem] flex-1 sm:flex-initial"
+              className="w-full sm:w-auto sm:min-w-[9.5rem] flex-1 sm:flex-initial"
+            />
+
+            <AnimatedDatePicker
+              label="Hasta"
+              placeholder="Hasta"
+              value={fechaHasta}
+              min={fechaDesde || undefined}
+              onChange={val => {
+                setFechaHasta(val)
+                setPagina(1)
+              }}
+              className="w-full sm:w-auto sm:min-w-[9.5rem] flex-1 sm:flex-initial"
             />
 
             <AnimatedSelect
@@ -240,6 +360,34 @@ export function AppointmentsPage() {
                 { value: 'NO_ASISTIO', label: 'No asistió' },
               ]}
               className="w-full sm:w-auto sm:min-w-[10.5rem] flex-1 sm:flex-initial"
+            />
+
+            <AnimatedSelect
+              label="Filtrar por odontólogo"
+              value={filtroOdontologo}
+              onChange={val => {
+                setFiltroOdontologo(val)
+                setPagina(1)
+              }}
+              options={[
+                { value: '', label: 'Todos los odontólogos' },
+                ...odontologosDisponibles.map(o => ({ value: o, label: o })),
+              ]}
+              className="w-full sm:w-auto sm:min-w-[11.5rem] flex-1 sm:flex-initial"
+            />
+
+            <AnimatedSelect
+              label="Filtrar por servicio"
+              value={filtroServicio}
+              onChange={val => {
+                setFiltroServicio(val)
+                setPagina(1)
+              }}
+              options={[
+                { value: '', label: 'Todos los servicios' },
+                ...serviciosDisponibles.map(s => ({ value: s, label: s })),
+              ]}
+              className="w-full sm:w-auto sm:min-w-[11.5rem] flex-1 sm:flex-initial"
             />
 
             <AnimatedSelect
@@ -286,7 +434,7 @@ export function AppointmentsPage() {
                     emptyLabel="No se encontraron citas con los filtros seleccionados."
                   />
 
-                  {citas.map((cita, index) => (
+                  {citasPaginadas.map((cita, index) => (
                     <motion.tr
                       key={cita.idCita}
                       initial={{ opacity: 0 }}
@@ -417,8 +565,8 @@ export function AppointmentsPage() {
             </Table>
 
             {totalElementos > 0 && (
-              <TableFoot summary={`Mostrando ${inicio + 1}-${Math.min(inicio + POR_PAGINA, totalElementos)} de ${totalElementos} citas`}>
-                <Pagination page={pagina} totalPages={totalPaginas} onChange={setPagina} />
+              <TableFoot summary={`Mostrando ${inicio + 1}-${Math.min(inicio + POR_PAGINA, totalElementos)} de ${totalMostrado} citas`}>
+                <Pagination page={pagina} totalPages={paginasMostradas} onChange={setPagina} />
               </TableFoot>
             )}
           </>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { exportToExcel } from '@/shared/lib/exportExcel'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ActionsCell, AnimatedSelect, Avatar, Badge, Button, Card, ConfirmDialog,
@@ -61,6 +62,7 @@ export function PatientsPage() {
   const [accion, setAccion] = useState<Accion | null>(null)
   const [procesando, setProcesando] = useState(false)
   const [aviso, setAviso] = useState<Aviso | null>(null)
+  const [exportando, setExportando] = useState(false)
   const [actualizacion, setActualizacion] = useState(0)
   const procesandoRef = useRef(false)
 
@@ -242,17 +244,93 @@ export function PatientsPage() {
         : `Se enviará una nueva invitación al correo de ${nombreCompleto(accion.paciente)}.`
     : ''
 
+  const descargarReporte = async () => {
+    if (!accessToken || exportando) return
+    setExportando(true)
+    try {
+      const res = await patientsApi.listar(accessToken, {
+        buscar: query,
+        activo:
+          estado === 'ACTIVO'
+            ? true
+            : estado === 'INACTIVO'
+              ? false
+              : undefined,
+        conCuenta:
+          cuenta === 'CON_CUENTA'
+            ? true
+            : cuenta === 'SIN_CUENTA'
+              ? false
+              : undefined,
+        origen: origen || undefined,
+        sedeId: filtroSede || undefined,
+        sortBy: sortColumn,
+        direction: sortDirection,
+        page: 0,
+        size: 1000,
+      })
+
+      const lista = res.contenido || []
+      if (lista.length === 0) {
+        setAviso({
+          tipo: 'warning',
+          texto: 'No existen pacientes para descargar con los filtros aplicados.',
+        })
+        return
+      }
+
+      const filas = lista.map(p => ({
+        Código: `PAC-${String(p.id).padStart(5, '0')}`,
+        'Nombres y apellidos': nombreCompleto(p),
+        'Tipo de documento': p.tipoDocumento || '-',
+        'Número de documento': p.numeroDocumento || '-',
+        Teléfono: p.telefono || '-',
+        'Correo electrónico': p.email || '-',
+        Origen: p.origenRegistro === 'AUTORREGISTRO'
+          ? 'Autoregistro'
+          : p.origenRegistro === 'RECEPCION'
+            ? 'Recepción'
+            : '-',
+        Sede: p.sedeRegistroNombre || '-',
+        Cuenta: p.tieneCuenta ? (p.estadoCuenta || 'Activa') : 'Sin cuenta',
+        'Fecha de registro': p.fechaCreacion
+          ? new Date(p.fechaCreacion).toLocaleDateString('es-PE')
+          : '-',
+        Estado: p.activo ? 'Activo' : 'Inactivo',
+      }))
+
+      exportToExcel(filas, 'Pacientes', `reporte-pacientes-${new Date().toISOString().slice(0, 10)}`)
+    } catch (e) {
+      setAviso({
+        tipo: 'error',
+        texto: e instanceof Error ? e.message : 'No se pudo generar el reporte de pacientes.',
+      })
+    } finally {
+      setExportando(false)
+    }
+  }
+
   return (
     <>
       <PageHead
         title="Pacientes"
         description="Consulta y administra los pacientes registrados en NeoDents."
         actions={
-          puedeGestionar ? (
-            <Button icon="plus" onClick={() => navigate('/pacientes/nuevo')}>
-              Registrar paciente
+          <div className="flex items-center gap-2">
+            {puedeGestionar && (
+              <Button icon="plus" onClick={() => navigate('/pacientes/nuevo')}>
+                Registrar paciente
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              icon="download"
+              onClick={() => void descargarReporte()}
+              disabled={exportando || loading}
+            >
+              {exportando ? 'Exportando…' : 'Descargar reporte'}
             </Button>
-          ) : undefined
+          </div>
         }
       />
 

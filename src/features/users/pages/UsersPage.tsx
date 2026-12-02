@@ -16,6 +16,7 @@ import { usersApi, type PaginaResponse, type UsuarioInternoResponse } from '../a
 import { rolesApi, type RolResponse } from '@/features/roles/api/rolesApi'
 import { ApiError } from '@/shared/api/apiClient'
 import { useAuth } from '@/features/auth'
+import { exportToExcel } from '@/shared/lib/exportExcel'
 import { UsersTable } from '../components/UsersTable'
 import { rolBadgeInfo } from '../model/users.helpers'
 
@@ -196,15 +197,53 @@ export function UsersPage() {
     ? [confirmar.nombres, confirmar.apellidoPaterno].filter(Boolean).join(' ')
     : ''
 
+  const descargarReporte = () => {
+    if (rows.length === 0) {
+      setAviso({
+        tipo: 'warning',
+        texto: 'No existen colaboradores para descargar con los filtros aplicados.',
+      })
+      return
+    }
+
+    const filas = rows.map(u => ({
+      Código: `PER-${String(u.usuarioId).padStart(5, '0')}`,
+      'Nombres y apellidos': [u.nombres, u.apellidoPaterno, u.apellidoMaterno].filter(Boolean).join(' '),
+      'Tipo de documento': u.tipoDocumentoCodigo || '-',
+      'Número de documento': u.numeroDocumento || '-',
+      Teléfono: u.telefono || '-',
+      'Correo electrónico': u.correo || '-',
+      Género: u.genero === 'MASCULINO' ? 'Masculino' : u.genero === 'FEMENINO' ? 'Femenino' : (u.genero || '-'),
+      'Fecha de nacimiento': u.fechaNacimiento
+        ? new Date(u.fechaNacimiento).toLocaleDateString('es-PE')
+        : '-',
+      'Cargo / Rol': u.roles?.join(', ') || '-',
+      Especialidad: u.especialidades?.join(', ') || '-',
+      Estado: u.estado === 'ACTIVO' ? 'Activo' : 'Inactivo',
+    }))
+
+    exportToExcel(filas, 'Personal', `reporte-personal-${new Date().toISOString().slice(0, 10)}`)
+  }
+
   return (
     <>
       <PageHead
         title="Personal"
         description="Gestiona las cuentas, roles y accesos del equipo de NeoDents."
         actions={
-          <Button icon="plus" onClick={() => navigate('/usuarios/nuevo')}>
-            Registrar trabajador
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button icon="plus" onClick={() => navigate('/usuarios/nuevo')}>
+              Registrar trabajador
+            </Button>
+            <Button
+              variant="outline"
+              icon="download"
+              onClick={descargarReporte}
+              disabled={loading}
+            >
+              Descargar reporte
+            </Button>
+          </div>
         }
       />
 
