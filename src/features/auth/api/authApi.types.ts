@@ -84,7 +84,8 @@ export interface PatientRegistrationRequest {
   nombres: string
   apellidoPaterno: string
   apellidoMaterno: string | null
-  fechaNacimiento: string | null
+  fechaNacimiento: string
+  genero?: string | null
   telefono: string
   email: string
   direccion: string | null
@@ -128,6 +129,7 @@ export interface PatientRegistrationInitRequest {
   apellidoPaterno: string
   apellidoMaterno: string | null
   fechaNacimiento: string
+  genero?: string | null
   telefono: string
   email: string
   password: string
@@ -154,7 +156,8 @@ export interface PatientRegistrationConfirmRequest {
   nombres: string
   apellidoPaterno: string
   apellidoMaterno: string | null
-  fechaNacimiento: string | null
+  fechaNacimiento: string
+  genero?: string | null
   telefono: string
   email: string
   direccion: string | null

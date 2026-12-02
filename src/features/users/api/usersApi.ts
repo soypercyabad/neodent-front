@@ -15,6 +15,8 @@ export interface UsuarioInternoResponse {
   apellidoPaterno: string
   apellidoMaterno: string | null
   telefono: string | null
+  fechaNacimiento?: string | null
+  genero?: string | null
   personalActivo: boolean
 
   odontologoId: number | null
@@ -33,6 +35,8 @@ export interface CrearUsuarioInternoRequest {
   apellidoPaterno: string
   apellidoMaterno: string | null
   telefono: string | null
+  fechaNacimiento?: string | null
+  genero?: string | null
   numeroColegiatura: string | null
   especialidadIds: number[]
 }

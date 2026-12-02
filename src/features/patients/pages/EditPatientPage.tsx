@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { PageHead } from '@/shared/components/ui'
+import { BackLink, PageHead } from '@/shared/components/ui'
 import { useAuth } from '@/features/auth'
 import { PatientForm } from '../components/PatientForm'
 import { patientsApi, type ActualizarPacienteRequest, type PacienteResponse } from '../api/patientsApi'
@@ -8,7 +8,8 @@ import { patientsApi, type ActualizarPacienteRequest, type PacienteResponse } fr
 export function EditPatientPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { accessToken } = useAuth()
+  const { accessToken, user } = useAuth()
+  const soloContacto = user?.rol === 'Recepcionista'
 
   const [paciente, setPaciente] =
     useState<PacienteResponse | null>(null)
@@ -82,9 +83,20 @@ export function EditPatientPage() {
 
   return (
     <>
+      <BackLink
+        items={[
+          { label: 'Pacientes', to: '/pacientes' },
+          { label: 'Editar paciente' },
+        ]}
+      />
+
       <PageHead
         title="Editar paciente"
-        description="Actualiza los datos administrativos permitidos."
+        description={
+          soloContacto
+            ? 'Actualiza los datos de contacto del paciente (teléfono, correo electrónico y dirección).'
+            : 'Actualiza los datos administrativos permitidos.'
+        }
       />
 
       {loading ? (
@@ -105,6 +117,7 @@ export function EditPatientPage() {
 
           <PatientForm
             paciente={paciente}
+            soloContacto={soloContacto}
             saving={saving}
             onSubmit={data =>
               guardar(data as ActualizarPacienteRequest)

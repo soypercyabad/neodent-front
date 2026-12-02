@@ -162,12 +162,23 @@ export interface DocumentoClinico {
   claveAlmacenamiento: string
   nombreOriginal: string
   tipoMime: string
-  tipoDocumento: 'RADIOGRAFIA_PANORAMICA' | 'RADIOGRAFIA_PERIAPICAL' | 'FOTOGRAFIA_CLINICA' | 'TOMOGRAFIA' | 'CONSENTIMIENTO_INFORMADO' | 'OTRO'
+  tipoDocumento:
+    | 'RADIOGRAFIA_PANORAMICA'
+    | 'RADIOGRAFIA_PERIAPICAL'
+    | 'RADIOGRAFIA_BITEWING'
+    | 'FOTOGRAFIA_CLINICA'
+    | 'TOMOGRAFIA'
+    | 'CONSENTIMIENTO_INFORMADO'
+    | 'INFORME'
+    | 'OTRO'
+    | string
   tamanoBytes: number
   visiblePaciente: boolean
   fechaCreacion: string
   urlVisualizacion?: string
 }
+
+export type TipoAdministracionReceta = 'PROGRAMADA' | 'SEGUN_NECESIDAD' | 'DOSIS_UNICA'
 
 export interface RecetaItem {
   id?: number
@@ -180,7 +191,28 @@ export interface RecetaItem {
   frecuencia?: string
   duracion?: string
   viaAdministracion?: string
+  tipoAdministracion?: TipoAdministracionReceta
+  condicionAdministracion?: string
+  dosisMaxima24h?: string
   observaciones?: string
+}
+
+export interface CrearRecetaRequest {
+  citaId?: number
+  indicacionesGenerales?: string
+  detalles: Array<{
+    medicamento: string
+    concentracion?: string
+    formaFarmaceutica?: string
+    dosis?: string
+    viaAdministracion?: string
+    tipoAdministracion?: TipoAdministracionReceta
+    frecuencia?: string
+    duracion?: string
+    condicionAdministracion?: string
+    dosisMaxima24h?: string
+    observaciones?: string
+  }>
 }
 
 export interface RecetaClinica {
@@ -345,5 +377,29 @@ export const clinicalApi = {
       method: 'PUT',
       body: JSON.stringify({ nombre }),
     })
+  },
+
+  emitirReceta(
+    token: string,
+    pacienteId: number,
+    data: CrearRecetaRequest,
+  ): Promise<RecetaClinica> {
+    return apiRequest<RecetaClinica>(`/api/pacientes/${pacienteId}/recetas`, {
+      accessToken: token,
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  },
+
+  async listarRecetasPaciente(token: string, pacienteId: number): Promise<RecetaClinica[]> {
+    try {
+      const data = await apiRequest<RecetaClinica[]>(`/api/pacientes/${pacienteId}/recetas`, {
+        accessToken: token,
+        method: 'GET',
+      })
+      return Array.isArray(data) ? data : []
+    } catch {
+      return []
+    }
   },
 }

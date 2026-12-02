@@ -51,6 +51,7 @@ export function NotificationsDropdown() {
   }, [accessToken, user])
 
   // Cargar notificaciones al cambiar de ruta (ej. volver al Dashboard o navegar por el portal)
+  // Sin polling en segundo plano ni window.focus para evitar consumo innecesario de servidor/BD.
   useEffect(() => {
     if (!accessToken || !user) {
       setNotificaciones([])
@@ -60,25 +61,6 @@ export function NotificationsDropdown() {
 
     cargarNotificaciones(false)
   }, [accessToken, user?.id, location.pathname, cargarNotificaciones])
-
-  // Polling periódico cada 60s y refresco cuando el usuario vuelve a enfocar la pestaña
-  useEffect(() => {
-    if (!accessToken || !user) return
-
-    const handleFocus = () => {
-      cargarNotificaciones(false)
-    }
-
-    window.addEventListener('focus', handleFocus)
-    const intervalId = window.setInterval(() => {
-      cargarNotificaciones(false)
-    }, 60000)
-
-    return () => {
-      window.removeEventListener('focus', handleFocus)
-      window.clearInterval(intervalId)
-    }
-  }, [accessToken, user, cargarNotificaciones])
 
   // Cerrar al hacer click afuera o presionar Escape
   useEffect(() => {

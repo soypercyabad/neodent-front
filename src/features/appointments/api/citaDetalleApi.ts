@@ -1,5 +1,15 @@
 import { apiRequest } from '@/shared/api/apiClient'
 import type { CreatedAppointment } from './bookingApi'
+import type { EvolucionClinicaResponse } from '@/features/patients/api/clinicalApi'
+
+export interface FinalizarAtencionRequest {
+  diagnostico?: string
+  procedimiento?: string
+  indicaciones?: string
+  observaciones?: string
+  actualizarOdontograma?: boolean
+  observacionesOdontograma?: string
+}
 
 export interface DetalleCita {
   idCita: number
@@ -177,13 +187,21 @@ export const citaDetalleApi = {
     )
   },
 
-  finalizarAtencion(token: string, id: number) {
+  finalizarAtencion(token: string, id: number, data?: FinalizarAtencionRequest) {
     return apiRequest<CreatedAppointment>(
       `/api/citas/${id}/finalizar-atencion`,
       {
         method: 'PUT',
         accessToken: token,
+        body: data ? JSON.stringify(data) : undefined,
       },
+    )
+  },
+
+  obtenerEvolucion(token: string, id: number) {
+    return apiRequest<EvolucionClinicaResponse | undefined>(
+      `/api/citas/${id}/evolucion`,
+      { accessToken: token },
     )
   },
 

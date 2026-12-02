@@ -4,7 +4,7 @@ import type { User } from '@/domain/identity'
 import { AuthContext, type AuthStore, type PendingTwoFactor, } from './AuthContext'
 import type { Credentials, RegisterInput } from './auth.types'
 import { restoreSession } from './sessionService'
-import { setTokenRefresher, setSessionExpiredHandler } from '@/shared/api/apiClient'
+import { setTokenRefresher, setSessionExpiredHandler, setCurrentAccessToken } from '@/shared/api/apiClient'
 
 import { mapProfileToUser } from './auth.mappers'
 
@@ -21,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
 
   const limpiarSesion = useCallback(() => {
+    setCurrentAccessToken(null)
     setUser(null)
     setAccessToken(null)
     setPendingTwoFactor(null)
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const authenticatedUser = mapProfileToUser(profile)
 
+    setCurrentAccessToken(token)
     setAccessToken(token)
     setUser(authenticatedUser)
   }, [])
@@ -46,7 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTokenRefresher(async () => {
       try {
         const response = await authApi.refresh()
-        setAccessToken(response.accessToken)
+        // Renovación silenciosa: actualiza el JWT en apiClient sin cambiar el estado
+        // de React, evitando que todas las pantallas vuelvan a cargar y parpadeen.
+        setCurrentAccessToken(response.accessToken)
         return response.accessToken
       } catch {
         return null
@@ -74,11 +78,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!mounted) return
 
+        setCurrentAccessToken(token)
         setAccessToken(token)
         setUser(mapProfileToUser(profile))
       } catch {
         if (!mounted) return
 
+        setCurrentAccessToken(null)
         setAccessToken(null)
         setUser(null)
       } finally {

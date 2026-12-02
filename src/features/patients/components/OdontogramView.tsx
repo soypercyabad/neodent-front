@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/shared/lib/cn'
@@ -36,6 +36,8 @@ interface OdontogramViewProps {
   readOnly?: boolean
   isAdmin?: boolean
   guardando?: boolean
+  modoAtencion?: boolean
+  hallazgosAtencionSlot?: React.ReactNode
   onActualizarPieza: (
     pieza: number,
     superficie: string | undefined,
@@ -132,9 +134,8 @@ export const NOMBRES_ANATOMICOS_DEFAULT: Record<number, string> = {
 
 const COLUMNS_HALLAZGOS: Column[] = [
   { key: 'pieza', label: 'Pieza' },
-  { key: 'superficie', label: 'Superficie' },
-  { key: 'condicion', label: 'Diagnóstico / Condición' },
-  { key: 'estado', label: 'Estado', align: 'center' },
+  { key: 'superficie', label: 'Área afectada' },
+  { key: 'condicion', label: 'Condición clínica' },
   { key: 'observacion', label: 'Observación' },
   { label: 'Acciones', align: 'center' },
 ]
@@ -146,6 +147,8 @@ export function OdontogramView({
   readOnly = false,
   isAdmin = false,
   guardando = false,
+  modoAtencion = false,
+  hallazgosAtencionSlot,
   onActualizarPieza,
   onLimpiarPieza,
   onCrearCondicion,
@@ -154,6 +157,11 @@ export function OdontogramView({
   onActualizarNombrePieza,
   onExportarPdf,
 }: OdontogramViewProps) {
+  // Columnas dinámicas según modo lectura o edición
+  const columnasHallazgos = useMemo(() => {
+    return readOnly ? COLUMNS_HALLAZGOS.filter(c => c.label !== 'Acciones') : COLUMNS_HALLAZGOS
+  }, [readOnly])
+
   // Catálogo reactivo que proviene de la base de datos
   const catalogoCondiciones = useMemo(() => {
     return condiciones || []
@@ -173,7 +181,7 @@ export function OdontogramView({
   }, [piezasCatalogo])
 
   const [tipoDenticion, setTipoDenticion] = useState<'ADULTO' | 'NINO'>('ADULTO')
-  const [filtroEstado, setFiltroEstado] = useState<'TODOS' | 'HALLAZGOS' | 'PRESUPUESTADO' | 'PROGRAMADO' | 'REALIZADO'>('TODOS')
+  const [filtroEstado] = useState<'TODOS' | 'HALLAZGOS' | 'PRESUPUESTADO' | 'PROGRAMADO' | 'REALIZADO'>('TODOS')
   const [piezaSeleccionada, setPiezaSeleccionada] = useState<number>(16)
   const [caraSeleccionada, setCaraSeleccionada] = useState<SuperficieCara>('OCLUSAL')
   const [ultimaCara, setUltimaCara] = useState<SuperficieCara>('OCLUSAL')
@@ -187,10 +195,63 @@ export function OdontogramView({
     }
     setCaraSeleccionada(cara)
   }
-  const [estadoSeleccionado, setEstadoSeleccionado] = useState<EstadoTratamiento>('HALLAZGO')
   const [busquedaCondicion, setBusquedaCondicion] = useState('')
   const [observacion, setObservacion] = useState('')
+  const [mostrarObservacion, setMostrarObservacion] = useState(false)
+  const [comboCondicionAbierto, setComboCondicionAbierto] = useState(false)
+  const comboRef = useRef<HTMLDivElement>(null)
+  const inputBusquedaComboRef = useRef<HTMLInputElement>(null)
+  const mapaScrollRef = useRef<HTMLDivElement>(null)
   const [procesando, setProcesando] = useState(false)
+
+  const scrollMapa = (direccion: 'left' | 'right') => {
+    if (mapaScrollRef.current) {
+      mapaScrollRef.current.scrollBy({
+        left: direccion === 'left' ? -220 : 220,
+        behavior: 'smooth',
+      })
+    }
+  }
+
+  const scrollAHorizontal = (posicion: 'q1' | 'centro' | 'q2') => {
+    if (mapaScrollRef.current) {
+      const max = mapaScrollRef.current.scrollWidth - mapaScrollRef.current.clientWidth
+      mapaScrollRef.current.scrollTo({
+        left: posicion === 'q1' ? 0 : posicion === 'centro' ? max / 2 : max,
+        behavior: 'smooth',
+      })
+    }
+  }
+
+  // Cerrar combo buscador al hacer clic fuera o presionar Escape
+  useEffect(() => {
+    if (!comboCondicionAbierto) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (comboRef.current && !comboRef.current.contains(e.target as Node)) {
+        setComboCondicionAbierto(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setComboCondicionAbierto(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [comboCondicionAbierto])
+
+  // Auto-focus en el buscador al abrir el combo
+  useEffect(() => {
+    if (comboCondicionAbierto) {
+      setTimeout(() => {
+        inputBusquedaComboRef.current?.focus()
+      }, 50)
+    }
+  }, [comboCondicionAbierto])
 
   // Modal para agregar o editar condición clínica
   const [modalCrearCondicion, setModalCrearCondicion] = useState(false)
@@ -265,11 +326,6 @@ export function OdontogramView({
     )
   }, [catalogoCondiciones, busquedaCondicion])
 
-  // Hallazgos actuales de la pieza seleccionada
-  const hallazgosPiezaActual = useMemo(() => {
-    return mapaHallazgos.get(piezaSeleccionada) || []
-  }, [mapaHallazgos, piezaSeleccionada])
-
   const condicionSeleccionadaObj = useMemo(() => {
     return catalogoCondiciones.find(c => c.id === condicionId)
   }, [catalogoCondiciones, condicionId])
@@ -277,24 +333,20 @@ export function OdontogramView({
   const seleccionarPiezaYActualizarForm = (num: number, cara?: SuperficieCara) => {
     setErrorValidacion(null)
     setPiezaSeleccionada(num)
+    setComboCondicionAbierto(false)
     if (cara) cambiarCara(cara)
     const hallazgos = mapaHallazgos.get(num) || []
     if (hallazgos.length > 0) {
       const h = cara ? hallazgos.find(item => item.superficie === cara) || hallazgos[0] : hallazgos[0]
       setCondicionId(h.idCondicion)
       setObservacion(h.observacion || '')
-      if (h.estado) {
-        setEstadoSeleccionado(h.estado)
-      }
+      setMostrarObservacion(Boolean(h.observacion && h.observacion.trim()))
       if (!cara && h.superficie) {
         cambiarCara(h.superficie as SuperficieCara)
       }
     } else {
       setObservacion('')
-      // Si el filtro activo es específico, sugerir esa fase por defecto
-      if (filtroEstado !== 'TODOS') {
-        setEstadoSeleccionado(filtroEstado === 'HALLAZGOS' ? 'HALLAZGO' : filtroEstado)
-      }
+      setMostrarObservacion(false)
     }
   }
 
@@ -332,27 +384,16 @@ export function OdontogramView({
         esCaraGeneral ? undefined : caraSeleccionada,
         condicionId,
         observacion.trim() || undefined,
-        estadoSeleccionado,
+        'HALLAZGO',
         condicionObj.codigo,
       )
       setErrorValidacion(null)
+      setMostrarObservacion(false)
+      setComboCondicionAbierto(false)
+      setBusquedaCondicion('')
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al guardar la condición dental.'
       setErrorValidacion(msg)
-    } finally {
-      setProcesando(false)
-    }
-  }
-
-  const handleLimpiar = async () => {
-    if (!piezaSeleccionada || readOnly) return
-    setErrorValidacion(null)
-    setProcesando(true)
-    try {
-      await onLimpiarPieza(piezaSeleccionada, caraSeleccionada === 'GENERAL' ? undefined : caraSeleccionada)
-      setObservacion('')
-    } catch (err) {
-      setErrorValidacion(err instanceof Error ? err.message : 'Error al limpiar la pieza dental.')
     } finally {
       setProcesando(false)
     }
@@ -508,80 +549,121 @@ export function OdontogramView({
   return (
     <div className="space-y-6">
       {/* CABECERA ODONTOGRAMA CLÍNICO SEGÚN MOCKUP */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-ink tracking-tight">Odontograma clínico</h1>
-          <p className="text-xs text-muted mt-0.5">
-            Registra y consulta las condiciones, hallazgos y tratamientos de cada pieza dental.
-          </p>
+      {!modoAtencion && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-ink tracking-tight">Odontograma clínico</h1>
+            <p className="text-xs text-muted mt-0.5">
+              Registra y consulta las condiciones, hallazgos y tratamientos de cada pieza dental.
+            </p>
+          </div>
+
+          {onExportarPdf && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="download"
+              onClick={onExportarPdf}
+            >
+              Exportar
+            </Button>
+          )}
         </div>
+      )}
 
-        {onExportarPdf && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon="download"
-            onClick={onExportarPdf}
-          >
-            Exportar
-          </Button>
-        )}
-      </div>
-
-      {/* GRID DE DOS COLUMNAS CONFORME AL MOCKUP */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* COLUMNA IZQUIERDA: MAPA DENTAL + BANDEJA DE HALLAZGOS (8 COLS) */}
-        <div className="lg:col-span-8 space-y-6">
+      {/* GRID CONFORME AL MODO (COMPLETO EN READONLY, 2 COLUMNAS EN EDICIÓN) */}
+      <div className={modoAtencion || readOnly ? "space-y-6" : "grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"}>
+        {/* COLUMNA IZQUIERDA: MAPA DENTAL + BANDEJA DE HALLAZGOS */}
+        <div className={modoAtencion || readOnly ? "space-y-6 min-w-0 w-full" : "lg:col-span-8 space-y-6 min-w-0 w-full"}>
           {/* CARD 1: MAPA DENTAL */}
-          <div className="rounded-2xl border border-line bg-surface p-4 sm:p-6 shadow-xs space-y-5">
-            {/* Header del Mapa Dental con Selector de Dentición */}
+          <div className="rounded-2xl border border-line bg-surface p-3.5 sm:p-6 shadow-xs space-y-4 sm:space-y-5 min-w-0">
+            {/* Header del Mapa Dental con Selector de Dentición y Controles de Desplazamiento */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-ink">Mapa dental</h3>
                 <p className="text-xs text-muted mt-0.5">
-                  Selecciona una pieza o una de sus caras para registrar una condición.
+                  {readOnly
+                    ? 'Visualiza las condiciones y tratamientos odontológicos registrados en cada pieza dental.'
+                    : 'Selecciona una pieza o una de sus caras para registrar una condición.'}
                 </p>
               </div>
 
-              {/* Selector de Dentición Segmented Pills */}
-              <div className="inline-flex rounded-xl p-1 bg-alt/40 border border-line shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTipoDenticion('ADULTO')
-                    setPiezaSeleccionada(16)
-                  }}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${tipoDenticion === 'ADULTO'
-                    ? 'bg-blue-50 text-blue-600 font-bold border border-blue-200/80 shadow-2xs'
-                    : 'text-muted hover:text-ink'
-                    }`}
-                >
-                  Adulto · 32 piezas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTipoDenticion('NINO')
-                    setPiezaSeleccionada(55)
-                  }}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${tipoDenticion === 'NINO'
-                    ? 'bg-blue-50 text-blue-600 font-bold border border-blue-200/80 shadow-2xs'
-                    : 'text-muted hover:text-ink'
-                    }`}
-                >
-                  Pediátrico · 20 piezas
-                </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Selector de Dentición Segmented Pills */}
+                <div className="inline-flex rounded-xl p-1 bg-alt/40 border border-line shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTipoDenticion('ADULTO')
+                      setPiezaSeleccionada(16)
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${tipoDenticion === 'ADULTO'
+                      ? 'bg-blue-50 text-blue-600 font-bold border border-blue-200/80 shadow-2xs'
+                      : 'text-muted hover:text-ink'
+                      }`}
+                  >
+                    Adulto · 32 piezas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTipoDenticion('NINO')
+                      setPiezaSeleccionada(55)
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${tipoDenticion === 'NINO'
+                      ? 'bg-blue-50 text-blue-600 font-bold border border-blue-200/80 shadow-2xs'
+                      : 'text-muted hover:text-ink'
+                      }`}
+                  >
+                    Pediátrico · 20 piezas
+                  </button>
+                </div>
+
+                {/* Botones de navegación horizontal del mapa para facilitar en laptop/móvil */}
+                <div className="flex items-center gap-1 bg-surface border border-line rounded-xl p-0.5 shrink-0 shadow-2xs">
+                  <Tooltip content="Desplazar a la izquierda (Cuadrantes 1 y 4)">
+                    <button
+                      type="button"
+                      aria-label="Desplazar mapa a la izquierda"
+                      onClick={() => scrollMapa('left')}
+                      className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-hover transition-colors cursor-pointer"
+                    >
+                      <Icon name="chevronLeft" size={15} />
+                    </button>
+                  </Tooltip>
+                  <Tooltip content="Centrar oclusión / línea media">
+                    <button
+                      type="button"
+                      aria-label="Centrar línea media"
+                      onClick={() => scrollAHorizontal('centro')}
+                      className="px-2 py-1 text-[10px] font-bold text-muted hover:text-brand hover:bg-brand/10 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Centro
+                    </button>
+                  </Tooltip>
+                  <Tooltip content="Desplazar a la derecha (Cuadrantes 2 y 3)">
+                    <button
+                      type="button"
+                      aria-label="Desplazar mapa a la derecha"
+                      onClick={() => scrollMapa('right')}
+                      className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-hover transition-colors cursor-pointer"
+                    >
+                      <Icon name="chevronRight" size={15} />
+                    </button>
+                  </Tooltip>
+                </div>
               </div>
             </div>
 
             {/* CONTENEDOR UNIFICADO DEL ODONTOGRAMA (SCROLL SINCRONIZADO Y FLUIDO) */}
-            <div className="relative -mx-4 px-4 sm:mx-0 sm:px-0">
+            <div className="relative -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
               <div
+                ref={mapaScrollRef}
                 tabIndex={0}
                 aria-label="Odontograma completo con desplazamiento horizontal sincronizado"
                 className="w-full overflow-x-auto pb-4 pt-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-alt/40 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-brand/30 hover:[&::-webkit-scrollbar-thumb]:bg-brand/60 [&::-webkit-scrollbar-thumb]:rounded-full transition-colors focus:outline-none"
               >
-                <div className="w-fit min-w-full mx-auto flex flex-col items-center select-none py-1 px-2">
+                <div className="inline-flex min-w-full flex-col items-center select-none py-1 px-2 sm:px-4">
                   {/* ARCADA SUPERIOR · MAXILAR */}
                   <div className="w-full space-y-2">
                     {/* Encabezado de Cuadrantes Superiores */}
@@ -794,39 +876,17 @@ export function OdontogramView({
           </div>
 
           {/* CARD 2: HALLAZGOS Y TRATAMIENTOS (TABLA ESTÁNDAR NEODENT) */}
-          <Card className="p-0 overflow-hidden shadow-xs">
+          {!modoAtencion && (
+            <Card className="p-0 overflow-hidden shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border-b border-line">
               <h3 className="text-sm font-bold text-ink">
-                Hallazgos y tratamientos ({hallazgosFiltrados.length})
+                Hallazgos clínicos ({hallazgosFiltrados.length})
               </h3>
-
-              {/* Filtros Segmented Pills */}
-              <div className="inline-flex rounded-xl p-1 bg-alt/40 border border-line text-xs font-semibold">
-                {[
-                  { id: 'TODOS', label: 'Todos' },
-                  { id: 'HALLAZGOS', label: 'Hallazgos' },
-                  { id: 'PRESUPUESTADO', label: 'Presupuestado' },
-                  { id: 'PROGRAMADO', label: 'Programado' },
-                  { id: 'REALIZADO', label: 'Realizado' },
-                ].map(tab => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFiltroEstado(tab.id as any)}
-                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${filtroEstado === tab.id
-                      ? 'bg-blue-50 text-blue-600 font-bold border border-blue-200/80 shadow-2xs'
-                      : 'text-muted hover:text-ink'
-                      }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
-            <Table columns={COLUMNS_HALLAZGOS}>
+            <Table columns={columnasHallazgos}>
               <TableState
-                colSpan={COLUMNS_HALLAZGOS.length}
+                colSpan={columnasHallazgos.length}
                 empty={hallazgosFiltrados.length === 0}
                 emptyLabel="No hay hallazgos registrados con este filtro."
               />
@@ -839,7 +899,7 @@ export function OdontogramView({
                       <span className="font-extrabold text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-0.5 shrink-0">
                         Nº {h.numeroPieza}
                       </span>
-                      <span className="text-xs text-muted font-medium truncate max-w-[130px]" title={nombresDientesMap[h.numeroPieza]}>
+                      <span className="text-xs text-muted font-medium truncate max-w-[130px]">
                         {nombresDientesMap[h.numeroPieza] || `Pieza ${h.numeroPieza}`}
                       </span>
                     </div>
@@ -852,91 +912,69 @@ export function OdontogramView({
                     </span>
                   </td>
 
-                  {/* CONDICIÓN / DIAGNÓSTICO */}
+                  {/* CONDICIÓN CLÍNICA (homologado con tabla del doctor: punto de color + texto) */}
                   <td>
-                    <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold"
-                      style={{
-                        backgroundColor: `${h.colorHexadecimal}15`,
-                        color: h.colorHexadecimal,
-                        border: `1px solid ${h.colorHexadecimal}40`,
-                      }}
-                    >
-                      <span className="size-1.5 rounded-full shrink-0" style={{ backgroundColor: h.colorHexadecimal }} />
-                      {h.nombreCondicion}
-                    </span>
-                  </td>
-
-                  {/* ESTADO */}
-                  <td className="text-center">
-                    {h.estado && (
-                      <Badge
-                        tone={
-                          h.estado === 'REALIZADO'
-                            ? 'green'
-                            : h.estado === 'PROGRAMADO'
-                              ? 'blue'
-                              : h.estado === 'PRESUPUESTADO'
-                                ? 'purple'
-                                : 'red'
-                        }
-                      >
-                        {h.estado === 'REALIZADO'
-                          ? 'Realizado'
-                          : h.estado === 'PROGRAMADO'
-                            ? 'Programado'
-                            : h.estado === 'PRESUPUESTADO'
-                              ? 'Presupuestado'
-                              : 'Hallazgo'}
-                      </Badge>
-                    )}
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="size-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: h.colorHexadecimal || '#EF4444' }}
+                      />
+                      <span className="font-bold text-ink text-xs">
+                        {h.nombreCondicion}
+                      </span>
+                    </div>
                   </td>
 
                   {/* OBSERVACIÓN */}
                   <td>
-                    <span className="text-muted text-xs truncate max-w-xs block" title={h.observacion || ''}>
+                    <span className="text-muted text-xs truncate max-w-xs block">
                       {h.observacion ? h.observacion : <span className="text-muted/40 italic">Sin observaciones</span>}
                     </span>
                   </td>
 
-                  {/* ACCIONES (ESTÁNDAR NEODENT) */}
-                  <ActionsCell align="center">
-                    <RowActions
-                      actions={[
-                        {
-                          label: 'Ver y editar en odontograma',
-                          icon: 'edit',
-                          onClick: () => seleccionarPiezaYActualizarForm(h.numeroPieza, h.superficie as SuperficieCara),
-                        },
-                        {
-                          label: 'Eliminar hallazgo',
-                          icon: 'trash',
-                          danger: true,
-                          dividerBefore: true,
-                          show: !readOnly,
-                          disabled: guardando,
-                          onClick: () => onLimpiarPieza(h.numeroPieza, h.superficie === 'GENERAL' ? undefined : h.superficie),
-                        },
-                      ]}
-                    />
-                  </ActionsCell>
+                  {/* ACCIONES (ESTÁNDAR NEODENT - SOLO EN MODO EDICIÓN) */}
+                  {!readOnly && (
+                    <ActionsCell align="center">
+                      <RowActions
+                        actions={[
+                          {
+                            label: 'Ver y editar en odontograma',
+                            icon: 'edit',
+                            onClick: () => seleccionarPiezaYActualizarForm(h.numeroPieza, h.superficie as SuperficieCara),
+                          },
+                          {
+                            label: 'Eliminar hallazgo',
+                            icon: 'trash',
+                            danger: true,
+                            dividerBefore: true,
+                            show: !readOnly,
+                            disabled: guardando,
+                            onClick: () => onLimpiarPieza(h.numeroPieza, h.superficie === 'GENERAL' ? undefined : h.superficie),
+                          },
+                        ]}
+                      />
+                    </ActionsCell>
+                  )}
                 </tr>
               ))}
             </Table>
           </Card>
+          )}
         </div>
 
-        {/* COLUMNA DERECHA: PANEL DE ACCIÓN Y REGISTRO (4 COLS) */}
-        <div className="lg:col-span-4 p-5 sm:p-6 rounded-2xl border border-line bg-surface flex flex-col justify-between shadow-xs">
-          <div className="space-y-4">
+        {/* PANEL DE ACCIÓN Y REGISTRO (SOLO EN MODO EDICIÓN, OCULTO EN READONLY) */}
+        {!readOnly && (
+          <div className={modoAtencion ? "grid grid-cols-1 xl:grid-cols-2 gap-5 items-start min-w-0" : "contents"}>
+            <div className={modoAtencion ? "p-4 sm:p-6 rounded-2xl border border-line bg-surface flex flex-col justify-between shadow-xs min-w-0" : "lg:col-span-4 p-4 sm:p-6 rounded-2xl border border-line bg-surface flex flex-col justify-between shadow-xs min-w-0"}>
+            <div className="space-y-4">
             {/* 1. SELECCIÓN DE PIEZA Y CARA DENTAL */}
-            <div className="rounded-xl border border-line bg-surface p-4 shadow-2xs space-y-3">
+            <div className="rounded-xl border border-line bg-surface p-4 shadow-2xs space-y-3 min-w-0">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted block mb-1">
                     Pieza Seleccionada
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-2xl font-black text-brand tracking-tight">
                       Nº {piezaSeleccionada}
                     </span>
@@ -944,26 +982,31 @@ export function OdontogramView({
                       {piezaSeleccionada >= 51 ? 'Temporal' : 'Permanente'}
                     </Badge>
                   </div>
-                  <p className="text-xs text-ink font-semibold mt-1 truncate">
+                  <p className="text-xs text-ink font-semibold mt-1 truncate" title={nombresDientesMap[piezaSeleccionada]}>
                     {nombresDientesMap[piezaSeleccionada]?.replace(/\s*\(\d+\)$/, '') || `Pieza Nº ${piezaSeleccionada}`}
                   </p>
                 </div>
 
-                {/* SELECTOR INTERACTIVO DE CARAS DENTALES */}
-                <div className="flex flex-col items-center shrink-0">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1">
+                {/* SELECTOR INTERACTIVO DE CARAS DENTALES (ANCHO FIJO PARA PREVENIR SALTO DE LAYOUT) */}
+                <div className="w-32 flex flex-col items-center shrink-0">
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1 text-center w-full truncate"
+                    title={caraSeleccionada === 'GENERAL' ? 'Toda la pieza' : caraSeleccionada}
+                  >
                     Cara: <strong className="text-brand">{caraSeleccionada === 'GENERAL' ? 'Toda la pieza' : caraSeleccionada}</strong>
                   </span>
-                  <SelectorCircularCaras
-                    caraSeleccionada={caraSeleccionada}
-                    onSelectCara={cara => {
-                      if (condicionSeleccionadaObj?.aplicaA === 'PIEZA_COMPLETA') {
-                        setErrorValidacion(`"${condicionSeleccionadaObj.nombre}" solo aplica a toda la pieza. No seleccione caras individuales.`)
-                        return
-                      }
-                      cambiarCara(cara)
-                    }}
-                  />
+                  <div className="size-14 flex items-center justify-center">
+                    <SelectorCircularCaras
+                      caraSeleccionada={caraSeleccionada}
+                      onSelectCara={cara => {
+                        if (condicionSeleccionadaObj?.aplicaA === 'PIEZA_COMPLETA') {
+                          setErrorValidacion(`"${condicionSeleccionadaObj.nombre}" solo aplica a toda la pieza. No seleccione caras individuales.`)
+                          return
+                        }
+                        cambiarCara(cara)
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -980,7 +1023,7 @@ export function OdontogramView({
                       cambiarCara('GENERAL')
                     }
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${caraSeleccionada === 'GENERAL'
+                  className={`w-32 justify-center px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1 ${caraSeleccionada === 'GENERAL'
                       ? 'bg-brand text-white border-brand shadow-2xs'
                       : 'bg-surface text-ink-soft border-line hover:bg-hover'
                     }`}
@@ -990,11 +1033,11 @@ export function OdontogramView({
               </div>
             </div>
 
-            {/* 2. CATÁLOGO / CONDICIÓN CON BUSCADOR Y GESTIÓN BD */}
-            <div className="space-y-2">
+            {/* 2. CATÁLOGO / CONDICIÓN CON COMBO BUSCADOR COMPACTO */}
+            <div className="space-y-1.5" ref={comboRef}>
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-bold text-ink truncate">
-                  Elige la Condición o Tratamiento:
+                  Condición clínica:
                 </label>
                 {isAdmin && !readOnly && onCrearCondicion && (
                   <Tooltip content="Configurar catálogo de condiciones y nombres">
@@ -1009,144 +1052,161 @@ export function OdontogramView({
                 )}
               </div>
 
-              {/* Input buscador */}
+              {/* Botón trigger del combo buscador */}
               <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none">
-                  <Icon name="search" size={13} />
-                </span>
-                <input
-                  type="text"
-                  value={busquedaCondicion}
-                  onChange={e => setBusquedaCondicion(e.target.value)}
-                  placeholder="Buscar patología o tratamiento..."
-                  className="w-full h-8.5 rounded-xl border border-line bg-surface pl-8 pr-7 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/40 transition-all"
-                />
-                {busquedaCondicion && (
-                  <Tooltip content="Limpiar búsqueda">
-                    <button
-                      type="button"
-                      onClick={() => setBusquedaCondicion('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink text-xs p-1 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
+                <button
+                  type="button"
+                  onClick={() => setComboCondicionAbierto(prev => !prev)}
+                  className={`w-full h-10 px-3 rounded-xl border bg-surface flex items-center justify-between text-xs text-ink cursor-pointer transition-all shadow-2xs ${
+                    comboCondicionAbierto
+                      ? 'border-brand ring-2 ring-brand/30'
+                      : 'border-line hover:border-line/80 hover:bg-hover/60'
+                  }`}
+                  aria-expanded={comboCondicionAbierto}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-3.5 h-3.5 rounded-full shrink-0 shadow-2xs ring-1 ring-black/10"
+                      style={{ backgroundColor: condicionSeleccionadaObj?.colorHexadecimal || '#94a3b8' }}
+                    />
+                    <span className="truncate font-semibold text-ink">
+                      {condicionSeleccionadaObj?.nombre || 'Seleccionar patología o tratamiento...'}
+                    </span>
+                  </div>
+                  <Icon
+                    name="chevronDown"
+                    size={15}
+                    className={`text-muted transition-transform duration-200 shrink-0 ml-2 ${
+                      comboCondicionAbierto ? 'rotate-180 text-brand' : ''
+                    }`}
+                  />
+                </button>
 
-              {/* Lista limpia de condiciones (solo círculo y nombre, sin ID ni etiqueta de ámbito) */}
-              <div className="max-h-36 overflow-y-auto rounded-xl border border-line bg-surface p-1.5 space-y-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-line hover:[&::-webkit-scrollbar-thumb]:bg-muted/50 [&::-webkit-scrollbar-thumb]:rounded-full">
-                {condicionesFiltradas.length > 0 ? (
-                  condicionesFiltradas.map(c => {
-                    const isSelected = condicionId === c.id
-                    const ambito = c.aplicaA ? c.aplicaA.toUpperCase() : 'AMBOS'
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => {
-                          setCondicionId(c.id)
-                          setErrorValidacion(null)
-                          if (ambito === 'PIEZA_COMPLETA') {
-                            cambiarCara('GENERAL')
-                          } else if (ambito === 'SUPERFICIE' && caraSeleccionada === 'GENERAL') {
-                            cambiarCara(ultimaCara || 'OCLUSAL')
-                          }
-                        }}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-all flex items-center justify-between cursor-pointer border ${isSelected
-                            ? 'bg-brand/10 border-brand/50 text-brand font-bold shadow-2xs ring-1 ring-brand/30'
-                            : 'bg-surface border-transparent text-ink hover:bg-hover hover:border-line/60 font-medium'
-                          }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-3.5 h-3.5 rounded-full shrink-0 shadow-2xs ring-1 ring-black/10"
-                            style={{ backgroundColor: c.colorHexadecimal }}
-                          />
-                          <span className="truncate">{c.nombre}</span>
+                {/* Dropdown flotante con buscador integrado y lista filtrada */}
+                {comboCondicionAbierto && (
+                  <div className="absolute top-full left-0 right-0 mt-1.5 z-40 bg-surface border border-line rounded-xl shadow-xl p-2 space-y-2 backdrop-blur-md">
+                    <div className="relative">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none">
+                        <Icon name="search" size={13} />
+                      </span>
+                      <input
+                        ref={inputBusquedaComboRef}
+                        type="text"
+                        value={busquedaCondicion}
+                        onChange={e => setBusquedaCondicion(e.target.value)}
+                        placeholder="Buscar condición clínica..."
+                        className="w-full h-8.5 rounded-lg border border-line bg-slate-50 pl-8 pr-7 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/40 transition-all"
+                      />
+                      {busquedaCondicion && (
+                        <button
+                          type="button"
+                          onClick={() => setBusquedaCondicion('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink text-xs p-1 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-48 overflow-y-auto space-y-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-line hover:[&::-webkit-scrollbar-thumb]:bg-muted/50 [&::-webkit-scrollbar-thumb]:rounded-full pr-0.5">
+                      {condicionesFiltradas.length > 0 ? (
+                        condicionesFiltradas.map(c => {
+                          const isSelected = condicionId === c.id
+                          const ambito = c.aplicaA ? c.aplicaA.toUpperCase() : 'AMBOS'
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setCondicionId(c.id)
+                                setErrorValidacion(null)
+                                if (ambito === 'PIEZA_COMPLETA') {
+                                  cambiarCara('GENERAL')
+                                } else if (ambito === 'SUPERFICIE' && caraSeleccionada === 'GENERAL') {
+                                  cambiarCara(ultimaCara || 'OCLUSAL')
+                                }
+                                setComboCondicionAbierto(false)
+                                setBusquedaCondicion('')
+                              }}
+                              className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-all flex items-center justify-between cursor-pointer border ${
+                                isSelected
+                                  ? 'bg-brand/10 border-brand/50 text-brand font-bold shadow-2xs ring-1 ring-brand/30'
+                                  : 'bg-surface border-transparent text-ink hover:bg-hover hover:border-line/60 font-medium'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full shrink-0 shadow-2xs ring-1 ring-black/10"
+                                  style={{ backgroundColor: c.colorHexadecimal }}
+                                />
+                                <span className="truncate">{c.nombre}</span>
+                              </div>
+                              {isSelected && (
+                                <span className="w-4 h-4 rounded-full bg-brand text-white flex items-center justify-center shrink-0 ml-1.5">
+                                  <Icon name="check" size={11} />
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })
+                      ) : (
+                        <div className="py-4 text-center text-xs text-muted">
+                          No se encontraron resultados para &quot;{busquedaCondicion}&quot;
                         </div>
-                        {isSelected && (
-                          <span className="w-4 h-4 rounded-full bg-brand text-white flex items-center justify-center shrink-0 ml-1.5">
-                            <Icon name="check" size={11} />
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })
-                ) : (
-                  <div className="py-5 text-center text-xs text-muted space-y-1.5">
-                    <p>No se encontraron resultados para &quot;{busquedaCondicion}&quot;</p>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* 3. FASE / ESTADO DEL TRATAMIENTO */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-ink block">
-                Fase / Estado del Tratamiento:
-              </label>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {/* 3. OBSERVACIÓN CLÍNICA ADICIONAL (OCULTA / COLAPSABLE) */}
+            {mostrarObservacion || Boolean(observacion.trim()) ? (
+              <div className="space-y-1 animate-in fade-in duration-200">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-ink block">
+                    Observación Clínica (Opcional):
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setObservacion('')
+                      setMostrarObservacion(false)
+                    }}
+                    className="text-[11px] font-medium text-muted hover:text-danger cursor-pointer transition-colors"
+                  >
+                    Quitar
+                  </button>
+                </div>
+                <textarea
+                  value={observacion}
+                  onChange={e => setObservacion(e.target.value)}
+                  maxLength={255}
+                  placeholder="Ej. Caries de 2do grado, fisura en cúspide mesial..."
+                  rows={2}
+                  className="w-full rounded-xl border border-line bg-surface p-2 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/40"
+                  autoFocus={mostrarObservacion && !observacion}
+                />
+                <p
+                  className={`text-right text-[11px] font-medium ${
+                    observacion.length >= 230 ? 'text-amber-600' : 'text-muted'
+                  }`}
+                >
+                  {observacion.length} / 255
+                </p>
+              </div>
+            ) : (
+              <div className="pt-0.5">
                 <button
                   type="button"
-                  onClick={() => setEstadoSeleccionado('HALLAZGO')}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${estadoSeleccionado === 'HALLAZGO'
-                      ? 'bg-rose-50 text-rose-700 border-rose-300 ring-1 ring-rose-400'
-                      : 'bg-surface text-ink-soft border-line hover:bg-hover'
-                    }`}
+                  onClick={() => setMostrarObservacion(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark hover:underline cursor-pointer transition-colors"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                  Hallazgo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEstadoSeleccionado('PRESUPUESTADO')}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${estadoSeleccionado === 'PRESUPUESTADO'
-                      ? 'bg-purple-50 text-purple-700 border-purple-300 ring-1 ring-purple-400'
-                      : 'bg-surface text-ink-soft border-line hover:bg-hover'
-                    }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                  Presupuesto
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEstadoSeleccionado('PROGRAMADO')}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${estadoSeleccionado === 'PROGRAMADO'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300 ring-1 ring-emerald-400'
-                      : 'bg-surface text-ink-soft border-line hover:bg-hover'
-                    }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Programado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEstadoSeleccionado('REALIZADO')}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${estadoSeleccionado === 'REALIZADO'
-                      ? 'bg-blue-50 text-blue-700 border-blue-300 ring-1 ring-blue-400'
-                      : 'bg-surface text-ink-soft border-line hover:bg-hover'
-                    }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                  Realizado
+                  <Icon name="plus" size={13} />
+                  <span>Agregar observación (opcional)</span>
                 </button>
               </div>
-            </div>
-
-            {/* 4. OBSERVACIÓN CLÍNICA ADICIONAL */}
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-ink block">
-                Observación Clínica (Opcional):
-              </label>
-              <textarea
-                value={observacion}
-                onChange={e => setObservacion(e.target.value)}
-                placeholder="Ej. Caries de 2do grado, fisura en cúspide mesial..."
-                rows={2}
-                className="w-full rounded-xl border border-line bg-surface p-2 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/40"
-              />
-            </div>
+            )}
           </div>
 
           {/* MENSAJE DE VALIDACIÓN O ERROR */}
@@ -1165,33 +1225,33 @@ export function OdontogramView({
           )}
 
           {/* BOTONES DE ACCIÓN */}
-          <div className="pt-4 border-t border-line mt-3 space-y-2">
+          <div className="pt-4 border-t border-line mt-3">
             <Button
               variant="primary"
-              className="w-full justify-center"
+              className="w-full justify-center gap-2"
               disabled={readOnly || procesando || guardando}
               onClick={handleGuardar}
             >
               {procesando || guardando ? (
                 <Icon name="spinner" size={16} className="animate-spin" />
-              ) : (
+              ) : condicionSeleccionadaObj?.codigo === 'SANO' ? (
                 <Icon name="check" size={16} />
+              ) : (
+                <Icon name="plus" size={16} />
               )}
-              <span>{condicionSeleccionadaObj?.codigo === 'SANO' ? 'Marcar como sana' : 'Guardar condición'}</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              className="w-full justify-center text-xs text-muted hover:text-danger"
-              disabled={readOnly || procesando || guardando || hallazgosPiezaActual.length === 0}
-              onClick={handleLimpiar}
-            >
-              <Icon name="trash" size={14} />
-              Limpiar seleccion
+              <span>{condicionSeleccionadaObj?.codigo === 'SANO' ? 'Marcar como sana' : 'Registrar hallazgo'}</span>
             </Button>
           </div>
         </div>
-      </div>
+
+          {modoAtencion && (
+            <div>
+              {hallazgosAtencionSlot}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
 
       {/* MODAL / DIÁLOGO PARA CREAR O EDITAR CONDICIÓN CLÍNICA (GUARDADO EN BD) */}
       <AnimatePresence>
@@ -1819,7 +1879,7 @@ function PiezaDentalCompleta({
   return (
     <div
       onClick={disabled ? undefined : onClick}
-      className={`group flex flex-col items-center p-1 sm:p-1.5 rounded-xl transition-all cursor-pointer select-none border-2 ${seleccionada
+      className={`group flex flex-col items-center p-0.5 sm:p-1.5 rounded-xl transition-all cursor-pointer select-none border-2 shrink-0 ${seleccionada
         ? 'border-blue-400 bg-blue-50/25 shadow-2xs'
         : 'border-transparent hover:bg-alt/30'
         } ${disabled ? 'cursor-default pointer-events-none' : ''} ${!coincideConFiltro && filtroEstado !== 'TODOS' ? 'opacity-30 hover:opacity-100' : 'opacity-100'
@@ -1929,7 +1989,7 @@ function CirculoCarasSvg({
   const cOclusal = colorOclusal || colorGeneral || COLOR_BASE
 
   return (
-    <div className="w-7 h-7 sm:w-8 sm:h-8 relative my-1">
+    <div className="w-6.5 h-6.5 sm:w-8 sm:h-8 relative my-0.5 sm:my-1 shrink-0">
       <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-2xs">
         {/* CARA SUPERIOR (VESTIBULAR) */}
         <path

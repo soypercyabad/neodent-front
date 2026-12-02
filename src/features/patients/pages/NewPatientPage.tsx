@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { PageHead } from '@/shared/components/ui'
+import { BackLink, PageHead } from '@/shared/components/ui'
 import { ApiError } from '@/shared/api/apiClient'
 import { useAuth } from '@/features/auth'
 import { PatientForm } from '../components/PatientForm'
@@ -45,6 +45,13 @@ export function NewPatientPage() {
 
   return (
     <>
+      <BackLink
+        to="/pacientes"
+        items={[
+          { label: 'Pacientes', to: '/pacientes' },
+          { label: 'Registrar paciente' },
+        ]}
+      />
       <PageHead
         title="Registrar paciente"
         description="Registra los datos administrativos del paciente."

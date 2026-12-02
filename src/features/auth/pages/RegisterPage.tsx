@@ -28,6 +28,7 @@ export function RegisterPage() {
       apellidoPaterno: input.apellidoPaterno.trim(),
       apellidoMaterno: input.apellidoMaterno.trim() || null,
       fechaNacimiento: input.fechaNacimiento,
+      genero: input.genero || null,
       telefono: input.telefono.replace(/[\s-]/g, ''),
       email: input.correo.trim().toLowerCase(),
       password: input.password,

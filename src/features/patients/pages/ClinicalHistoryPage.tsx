@@ -37,6 +37,9 @@ import {
   type RecetaClinica,
 } from '../api/clinicalApi'
 import { OdontogramView, NOMBRES_ANATOMICOS_DEFAULT } from '../components/OdontogramView'
+import { HistorialAtencionesView } from '../components/HistorialAtencionesView'
+import { tratamientoApi, type PlanTratamientoResponse } from '../api/tratamientoApi'
+import { documentoApi } from '../api/documentoApi'
 import {
   parsearCamposClinicos,
   exportarHistoriaClinicaPdf,
@@ -47,9 +50,11 @@ import {
   type CamposClinicos,
 } from '../utils/clinicalPdfExport'
 
-// Pestañas disponibles en el expediente clínico (estilo Dentalink / software clínico profesional)
+// Pestañas principales disponibles en el expediente clínico (3 pestañas optimizadas)
 export type TabExpediente =
   | 'DETALLES'
+  | 'HISTORIA'
+  | 'ATENCIONES'
   | 'ANTECEDENTES'
   | 'ODONTOGRAMA'
   | 'EVOLUCIONES'
@@ -162,6 +167,92 @@ const COLUMNS_TRATAMIENTOS: Column[] = [
   { label: 'Acciones', align: 'center' },
 ]
 
+function ArchivoClinicoThumbnail({
+  url,
+  nombre,
+  tipo,
+  tipoMime,
+}: {
+  url?: string
+  nombre: string
+  tipo: string
+  tipoMime?: string
+}) {
+  const [errorCarga, setErrorCarga] = useState(false)
+  const [cargado, setCargado] = useState(false)
+  const esPdf = tipoMime === 'application/pdf' || /\.pdf$/i.test(nombre)
+
+  return (
+    <div className="relative aspect-video bg-slate-950 cursor-pointer overflow-hidden flex items-center justify-center select-none">
+      {esPdf ? (
+        url && !errorCarga ? (
+          <div className="w-full h-full relative overflow-hidden bg-white">
+            <iframe
+              src={`${url}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
+              title={nombre}
+              onError={() => setErrorCarga(true)}
+              className="w-full h-full pointer-events-none border-0"
+              tabIndex={-1}
+            />
+            {/* Badge flotante tipo PDF */}
+            <div className="absolute top-2 left-2 z-10 px-1.5 py-0.5 rounded bg-rose-600/90 text-white text-[10px] font-bold tracking-wider flex items-center gap-1 shadow">
+              <Icon name="fileText" size={10} />
+              <span>PDF</span>
+            </div>
+          </div>
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-rose-950/40 via-slate-950 to-slate-900 p-4 text-center">
+            <div className="size-10 rounded-xl bg-rose-950/70 text-rose-400 flex items-center justify-center mb-1.5 border border-rose-800/50 shadow-inner">
+              <Icon name="fileText" size={20} />
+            </div>
+            <span className="text-[11px] font-semibold text-slate-300 max-w-[200px] truncate">
+              {nombre}
+            </span>
+            <span className="text-[10px] text-rose-400 font-medium tracking-wider mt-0.5 uppercase">
+              {tipo.replace(/_/g, ' ')} · DOCUMENTO
+            </span>
+          </div>
+        )
+      ) : (
+        <>
+          {url && !errorCarga ? (
+            <img
+              src={url}
+              alt={nombre}
+              onLoad={() => setCargado(true)}
+              onError={() => setErrorCarga(true)}
+              className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-200 ${
+                cargado ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          ) : null}
+
+          {/* Visor clínico si no hay imagen o falla la carga */}
+          {(!url || errorCarga || !cargado) && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 p-4 text-center">
+              <div className="size-10 rounded-xl bg-cyan-950/70 text-cyan-400 flex items-center justify-center mb-1.5 border border-cyan-800/50 shadow-inner">
+                <Icon name="image" size={20} />
+              </div>
+              <span className="text-[11px] font-semibold text-slate-300 max-w-[200px] truncate">
+                {nombre}
+              </span>
+              <span className="text-[10px] text-cyan-400 font-medium tracking-wider mt-0.5 uppercase">
+                {tipo.replace(/_/g, ' ')}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Overlay de hover */}
+      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white backdrop-blur-[1px] z-20">
+        <Icon name={esPdf ? 'fileText' : 'search'} size={18} />
+        <span className="text-xs font-bold">{esPdf ? 'Ver Documento' : 'Abrir Visor'}</span>
+      </div>
+    </div>
+  )
+}
+
 export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: TabExpediente } = {}) {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -169,20 +260,11 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
   const [searchParams, setSearchParams] = useSearchParams()
   const { user, accessToken } = useAuth()
   const pacienteId = id ? Number(id) : null
+  const citaIdFromUrl = searchParams.get('citaId') || searchParams.get('cita')
 
-  const puedeEditar = useMemo(() => {
-    if (!user) return false
-    const r = user.rol
-    const raw = user.rolesRaw || []
-    return (
-      r === 'Odontólogo' ||
-      r === 'Administrador' ||
-      raw.includes('ODONTOLOGO') ||
-      raw.includes('ADMIN') ||
-      raw.includes('ROLE_ODONTOLOGO') ||
-      raw.includes('ROLE_ADMIN')
-    )
-  }, [user])
+  // El expediente en el detalle del paciente es exclusivamente de solo lectura para consulta histórica.
+  // Toda modificación o registro clínico se realiza desde la cita durante la atención activa.
+  const puedeEditar = false
 
   const esAdmin = useMemo(() => {
     if (!user) return false
@@ -203,34 +285,47 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
     window.history.replaceState({}, document.title)
   }, [location.state])
 
-  // Pestaña activa con soporte de URL query param
-  const tabFromUrl = searchParams.get('tab')?.toUpperCase() as TabExpediente | undefined
+  // Pestaña activa con soporte de URL query param y normalización a 3 pestañas principales
+  const tabFromUrl = searchParams.get('tab')?.toUpperCase()
   const [tabActiva, setTabActiva] = useState<TabExpediente>(() => {
-    if (tabFromUrl === ('HISTORIAL' as any)) return 'ANTECEDENTES'
+    if (tabFromUrl === 'DETALLES') return 'DETALLES'
+    if (tabFromUrl === 'HISTORIA' || tabFromUrl === 'ANTECEDENTES') return 'HISTORIA'
     if (
-      tabFromUrl &&
-      [
-        'DETALLES',
-        'ANTECEDENTES',
-        'ODONTOGRAMA',
-        'EVOLUCIONES',
-        'PRESUPUESTOS',
-        'DOCUMENTOS',
-        'RECETAS',
-        'CONSENTIMIENTOS',
-      ].includes(tabFromUrl)
+      tabFromUrl === 'ATENCIONES' ||
+      tabFromUrl === 'EVOLUCIONES' ||
+      tabFromUrl === 'ODONTOGRAMA' ||
+      tabFromUrl === 'PRESUPUESTOS' ||
+      tabFromUrl === 'DOCUMENTOS' ||
+      tabFromUrl === 'RECETAS' ||
+      tabFromUrl === 'CONSENTIMIENTOS'
     ) {
-      return tabFromUrl
+      return 'ATENCIONES'
     }
-    return defaultTab
+    return defaultTab === 'DETALLES' ? 'DETALLES' : 'HISTORIA'
   })
 
+  // Estado para preseleccionar una cita al navegar desde el historial de cambios
+  const [citaSeleccionadaParaVisor, setCitaSeleccionadaParaVisor] = useState<number | null>(null)
+
+  const irAAtencion = (citaId?: number | null) => {
+    if (citaId) {
+      setCitaSeleccionadaParaVisor(citaId)
+    }
+    cambiarTab('ATENCIONES')
+  }
+
   const cambiarTab = (tab: TabExpediente) => {
-    setTabActiva(tab)
+    // Normalizar a los 3 tabs principales
+    let destino: TabExpediente = tab
+    if (tab === 'ANTECEDENTES') destino = 'HISTORIA'
+    if (['EVOLUCIONES', 'ODONTOGRAMA', 'PRESUPUESTOS', 'DOCUMENTOS', 'RECETAS', 'CONSENTIMIENTOS'].includes(tab)) {
+      destino = 'ATENCIONES'
+    }
+    setTabActiva(destino)
     setSearchParams(
       prev => {
         const p = new URLSearchParams(prev)
-        p.set('tab', tab.toLowerCase())
+        p.set('tab', destino.toLowerCase())
         return p
       },
       { replace: true },
@@ -667,6 +762,48 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
     })
   }
 
+  const handleGenerarPlanDesdeOdontograma = async () => {
+    if (!accessToken || !pacienteId || !odontograma?.id) {
+      setAviso({ tipo: 'error', texto: 'No se encontró un odontograma registrado para este paciente.' })
+      return
+    }
+    try {
+      setGenerandoPlan(true)
+      const nuevoPlan = await tratamientoApi.generarDesdeOdontograma(accessToken, pacienteId, odontograma.id)
+      setPlanesTratamiento(prev => [nuevoPlan, ...prev])
+      cambiarTab('PRESUPUESTOS')
+      setAviso({
+        tipo: 'success',
+        texto: `Plan de tratamiento generado con éxito (${nuevoPlan.items.length} procedimientos presupuestados).`,
+      })
+    } catch (e) {
+      setAviso({
+        tipo: 'error',
+        texto: e instanceof Error ? e.message : 'Error al generar el plan de tratamiento.',
+      })
+    } finally {
+      setGenerandoPlan(false)
+    }
+  }
+
+  const handleCambiarEstadoItemTratamiento = async (itemId: number, nuevoEstado: string) => {
+    if (!accessToken || !pacienteId) return
+    try {
+      await tratamientoApi.actualizarEstadoItem(accessToken, pacienteId, itemId, { estado: nuevoEstado })
+      const actualizados = await tratamientoApi.obtenerPlanes(accessToken, pacienteId)
+      setPlanesTratamiento(actualizados)
+      setAviso({
+        tipo: 'success',
+        texto: `Tratamiento actualizado a ${nuevoEstado}.`,
+      })
+    } catch (e) {
+      setAviso({
+        tipo: 'error',
+        texto: e instanceof Error ? e.message : 'Error al actualizar el estado del tratamiento.',
+      })
+    }
+  }
+
   // Cálculo preciso de la edad cronológica del paciente
   const edadCalculada = useMemo(() => {
     if (historia?.edad) return historia.edad
@@ -720,13 +857,43 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
       })
   }, [odontograma?.piezas])
 
+  // Planes de tratamiento persistidos en backend
+  const [planesTratamiento, setPlanesTratamiento] = useState<PlanTratamientoResponse[]>([])
+  const [generandoPlan, setGenerandoPlan] = useState(false)
+  const planActivo = planesTratamiento.length > 0 ? planesTratamiento[0] : null
+
+  const itemsEfectivosTratamiento = useMemo(() => {
+    if (planActivo && planActivo.items && planActivo.items.length > 0) {
+      return planActivo.items.map(it => ({
+        id: it.id,
+        esPersistido: true,
+        numeroPieza: it.numeroPieza || 0,
+        superficie: it.superficie || 'GENERAL',
+        idCondicion: 1,
+        codigoCondicion: it.diagnostico || 'TRATAMIENTO',
+        nombreCondicion: it.diagnostico || 'Tratamiento odontológico',
+        procedimientoSugerido: it.procedimientoSugerido,
+        observacion: it.observaciones,
+        costo: Number(it.precio),
+        estado: it.estado,
+        citaId: it.citaId,
+      }))
+    }
+    return presupuestoItems.map(it => ({
+      ...it,
+      esPersistido: false,
+      procedimientoSugerido: it.nombreCondicion,
+      citaId: undefined,
+    }))
+  }, [planActivo, presupuestoItems])
+
   const totalPresupuesto = useMemo(() => {
-    return presupuestoItems.reduce((acc, curr) => acc + curr.costo, 0)
-  }, [presupuestoItems])
+    return itemsEfectivosTratamiento.reduce((acc, curr) => acc + curr.costo, 0)
+  }, [itemsEfectivosTratamiento])
 
   const totalRealizado = useMemo(() => {
-    return presupuestoItems.filter(p => p.estado === 'REALIZADO').reduce((acc, curr) => acc + curr.costo, 0)
-  }, [presupuestoItems])
+    return itemsEfectivosTratamiento.filter(p => p.estado === 'REALIZADO').reduce((acc, curr) => acc + curr.costo, 0)
+  }, [itemsEfectivosTratamiento])
 
 
 
@@ -784,98 +951,59 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
     indicacionesGenerales: '',
   })
 
-  // Línea de tiempo integral cronológica (Historial Clínico estilo Dentalink)
-  const eventosHistorial = useMemo(() => {
-    const eventos: Array<{
+  // Historial de cambios clínicos basado 100% en registros reales de la base de datos
+  const historialCambiosClinicos = useMemo(() => {
+    const cambios: Array<{
       id: string
-      tipo: 'HISTORIA' | 'ODONTOGRAMA' | 'EVOLUCION' | 'DOCUMENTO' | 'RECETA'
-      titulo: string
-      subtitulo: string
-      descripcion?: string
       fecha: string
-      doctor?: string
-      tono: 'blue' | 'green' | 'purple' | 'amber' | 'gray'
-      icono: 'file' | 'tooth' | 'calendar' | 'image' | 'pill'
+      titulo: string
+      descripcion: string
+      anterior?: string
+      actual?: string
+      citaId?: number
+      codigoCita?: string
     }> = []
 
-    if (historia?.fechaCreacion) {
-      eventos.push({
-        id: `hc-${historia.id}`,
-        tipo: 'HISTORIA',
-        titulo: 'Apertura de Historia Clínica Digital',
-        subtitulo: `Expediente N° HC-${historia.id}`,
-        descripcion: 'Registro de filiación, antecedentes patológicos y consentimientos.',
-        fecha: historia.fechaCreacion,
-        tono: 'blue',
-        icono: 'file',
-      })
-    }
+    if (evoluciones && evoluciones.length > 0) {
+      const evosOrdenadas = [...evoluciones].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
 
-    evoluciones.forEach(evo => {
-      eventos.push({
-        id: `evo-${evo.id}`,
-        tipo: 'EVOLUCION',
-        titulo: `Atención Clínica: ${evo.diagnostico || 'Evolución Odontológica'}`,
-        subtitulo: evo.odontologoNombre ? `Dr(a). ${evo.odontologoNombre}` : 'Atención Odontológica',
-        descripcion: evo.procedimiento || evo.observaciones,
-        fecha: evo.fecha,
-        doctor: evo.odontologoNombre,
-        tono: 'green',
-        icono: 'calendar',
-      })
-    })
+      evosOrdenadas.forEach((evo) => {
+        const cId = evo.citaId || evo.id
+        const codCita = `ND-${String(cId).padStart(6, '0')}`
 
-    if (odontograma?.piezas?.length) {
-      odontograma.piezas.forEach(p => {
-        const estadoLabel =
-          p.estado === 'REALIZADO'
-            ? 'Tratamiento Realizado'
-            : p.estado === 'PRESUPUESTADO'
-              ? 'Tratamiento Presupuestado'
-              : p.estado === 'PROGRAMADO'
-                ? 'Tratamiento Programado'
-                : 'Hallazgo Odontológico'
-        eventos.push({
-          id: `pieza-${p.id || `${p.numeroPieza}-${p.superficie}`}`,
-          tipo: 'ODONTOGRAMA',
-          titulo: `${estadoLabel} en Pieza #${p.numeroPieza}`,
-          subtitulo: `${p.nombreCondicion} (${p.superficie === 'GENERAL' ? 'Toda la pieza' : `Cara ${p.superficie}`})`,
-          descripcion: p.observacion || undefined,
-          fecha: p.fecha || historia?.fechaCreacion || new Date().toISOString(),
-          tono: p.estado === 'REALIZADO' ? 'blue' : 'amber',
-          icono: 'tooth',
+        const diagCorto = evo.diagnostico
+          ? evo.diagnostico.length > 95
+            ? `${evo.diagnostico.slice(0, 92)}...`
+            : evo.diagnostico
+          : 'Atención clínica registrada.'
+
+        cambios.push({
+          id: `cambio-atencion-${evo.id}`,
+          fecha: evo.fecha,
+          titulo: evo.procedimiento ? `Atención: ${evo.procedimiento}` : 'Atención odontológica concluida',
+          descripcion: diagCorto,
+          anterior: 'En atención',
+          actual: evo.procedimiento || 'Atendida',
+          citaId: cId,
+          codigoCita: codCita,
         })
       })
     }
 
-    documentos.forEach(doc => {
-      eventos.push({
-        id: `doc-${doc.id}`,
-        tipo: 'DOCUMENTO',
-        titulo: `Documento Clínico: ${doc.tipoDocumento.replace(/_/g, ' ')}`,
-        subtitulo: doc.nombreOriginal,
-        descripcion: `Archivo digitalizado ${(doc.tamanoBytes / (1024 * 1024)).toFixed(1)} MB`,
-        fecha: doc.fechaCreacion,
-        tono: 'purple',
-        icono: 'image',
+    // Registro de apertura inicial de la historia clínica digital desde la BD
+    if (historia?.fechaCreacion) {
+      cambios.push({
+        id: 'cambio-apertura-hc',
+        fecha: historia.fechaCreacion,
+        titulo: 'Apertura de historia clínica digital',
+        descripcion: `Apertura del expediente N.° HC-${String(historia.id).padStart(6, '0')}`,
+        anterior: 'Sin expediente',
+        actual: `HC-${String(historia.id).padStart(6, '0')}`,
       })
-    })
+    }
 
-    recetas.forEach(rec => {
-      eventos.push({
-        id: `rec-${rec.id}`,
-        tipo: 'RECETA',
-        titulo: `Receta Farmacológica #${rec.id}`,
-        subtitulo: `Emisor: ${rec.odontologoNombre}`,
-        descripcion: rec.detalles.map(d => `${d.medicamento} (${d.dosis})`).join(', '),
-        fecha: rec.fecha,
-        tono: 'green',
-        icono: 'pill',
-      })
-    })
-
-    return eventos.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
-  }, [historia, evoluciones, odontograma?.piezas, documentos, recetas])
+    return cambios
+  }, [evoluciones, historia])
 
   // Cargar expediente clínico
   useEffect(() => {
@@ -892,14 +1020,18 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
       clinicalApi.listarEvoluciones(accessToken, pacienteId).catch(() => []),
       clinicalApi.listarPiezasDentales(accessToken).catch(() => []),
       clinicalApi.obtenerCatalogosClinicosActivos(accessToken).catch(() => null),
+      tratamientoApi.obtenerPlanes(accessToken, pacienteId).catch(() => []),
     ])
-      .then(([pac, hist, conds, odonto, evols, piezas, cats]) => {
+      .then(([pac, hist, conds, odonto, evols, piezas, cats, planes]) => {
         if (!activo) return
         setPaciente(pac)
         setCondiciones(conds)
         setOdontograma(odonto)
         setEvoluciones(evols)
         setPiezasCatalogo(piezas)
+        if (planes) {
+          setPlanesTratamiento(planes)
+        }
         if (cats) {
           setCatalogosClinicos(cats)
         }
@@ -908,16 +1040,36 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
           setHistoria(hist)
         }
 
-        try {
-          const guardados = localStorage.getItem(`neodent_docs_paciente_${pacienteId}`)
-          if (guardados) {
-            setDocumentos(JSON.parse(guardados))
-          } else {
-            setDocumentos([])
-          }
-        } catch {
-          setDocumentos([])
-        }
+        // Cargar documentos y radiografías desde Cloudflare R2 / MySQL
+        documentoApi.listarDocumentos(accessToken, pacienteId)
+          .then(docs => {
+            if (!activo) return
+            setDocumentos(docs.map(d => ({
+              id: d.id,
+              pacienteId: d.pacienteId,
+              citaId: d.citaId,
+              claveAlmacenamiento: d.claveAlmacenamiento,
+              nombreOriginal: d.nombreOriginal,
+              tipoMime: d.tipoMime,
+              tipoDocumento: d.tipoDocumento as any,
+              tamanoBytes: d.tamanoBytes,
+              visiblePaciente: d.visiblePaciente,
+              fechaCreacion: d.fechaCreacion,
+              urlVisualizacion: d.urlDescarga,
+            })))
+          })
+          .catch(() => {
+            if (activo) setDocumentos([])
+          })
+
+        // Cargar recetas emitidas desde MySQL
+        clinicalApi.listarRecetasPaciente(accessToken, pacienteId)
+          .then(recs => {
+            if (activo) setRecetas(recs)
+          })
+          .catch(() => {
+            if (activo) setRecetas([])
+          })
       })
       .catch(e => {
         if (!activo) return
@@ -1109,58 +1261,68 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
     }
   }
 
-  // Subir documento al expediente clínico del paciente
-  const handleSubirDoc = () => {
-    if (!archivoSeleccionado) {
+  // Subir documento o radiografía a Cloudflare R2
+  const handleSubirDoc = async () => {
+    if (!archivoSeleccionado || !accessToken || !pacienteId) {
       setAviso({ tipo: 'error', texto: 'Por favor, selecciona o arrastra una imagen o documento para subir.' })
       return
     }
 
-    const nuevoDoc: DocumentoClinico = {
-      id: Date.now(),
-      pacienteId: pacienteId || 1,
-      claveAlmacenamiento: `radiografias/${Date.now()}_${archivoSeleccionado.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-      nombreOriginal: archivoSeleccionado.name,
-      tipoMime: archivoSeleccionado.type || 'image/jpeg',
-      tipoDocumento: tipoDocSubida,
-      tamanoBytes: archivoSeleccionado.size,
-      visiblePaciente: true,
-      fechaCreacion: new Date().toISOString(),
-      urlVisualizacion: archivoPreviewUrl || '',
-    }
+    setGuardando(true)
+    try {
+      const formData = new FormData()
+      formData.append('archivo', archivoSeleccionado)
+      formData.append('tipoDocumento', tipoDocSubida)
+      formData.append('visiblePaciente', 'true')
 
-    setDocumentos(prev => {
-      const actualizados = [nuevoDoc, ...prev]
-      try {
-        if (pacienteId) {
-          localStorage.setItem(`neodent_docs_paciente_${pacienteId}`, JSON.stringify(actualizados))
-        }
-      } catch {
-        // Excedido límite local en caso de imágenes muy pesadas
+      const guardado = await documentoApi.subirDocumento(accessToken, pacienteId, formData)
+
+      const nuevoDoc: DocumentoClinico = {
+        id: guardado.id,
+        pacienteId: guardado.pacienteId,
+        citaId: guardado.citaId,
+        claveAlmacenamiento: guardado.claveAlmacenamiento,
+        nombreOriginal: guardado.nombreOriginal,
+        tipoMime: guardado.tipoMime,
+        tipoDocumento: guardado.tipoDocumento as any,
+        tamanoBytes: guardado.tamanoBytes,
+        visiblePaciente: guardado.visiblePaciente,
+        fechaCreacion: guardado.fechaCreacion,
+        urlVisualizacion: guardado.urlDescarga || archivoPreviewUrl || '',
       }
-      return actualizados
-    })
 
-    const nombreSubido = archivoSeleccionado.name
-    handleLimpiarArchivo()
-    setModalSubirDocAbierto(false)
-    setAviso({ tipo: 'success', texto: `Archivo "${nombreSubido}" subido y registrado con éxito en el expediente.` })
+      setDocumentos(prev => [nuevoDoc, ...prev])
+      const nombreSubido = guardado.nombreOriginal
+      handleLimpiarArchivo()
+      setModalSubirDocAbierto(false)
+      setAviso({ tipo: 'success', texto: `Archivo "${nombreSubido}" respaldado con éxito en Cloudflare R2.` })
+    } catch (err) {
+      setAviso({
+        tipo: 'error',
+        texto: err instanceof Error ? err.message : 'Error al subir el archivo a Cloudflare R2.',
+      })
+    } finally {
+      setGuardando(false)
+    }
   }
 
-  const handleEliminarDocumento = (idDoc: number, nombre: string) => {
-    if (!window.confirm(`¿Estás seguro de eliminar el archivo "${nombre}" del expediente?`)) return
-    setDocumentos(prev => {
-      const filtrados = prev.filter(d => d.id !== idDoc)
-      try {
-        if (pacienteId) {
-          localStorage.setItem(`neodent_docs_paciente_${pacienteId}`, JSON.stringify(filtrados))
-        }
-      } catch {
-        // ignore
+  const handleEliminarDocumento = async (idDoc: number, nombre: string) => {
+    if (!window.confirm(`¿Estás seguro de eliminar el archivo "${nombre}" del expediente y de Cloudflare R2?`)) return
+    if (!accessToken || !pacienteId) return
+
+    try {
+      await documentoApi.eliminarDocumento(accessToken, pacienteId, idDoc)
+      setDocumentos(prev => prev.filter(d => d.id !== idDoc))
+      if (docSeleccionadoViewer?.id === idDoc) {
+        setDocSeleccionadoViewer(null)
       }
-      return filtrados
-    })
-    setAviso({ tipo: 'success', texto: `Archivo "${nombre}" eliminado del expediente.` })
+      setAviso({ tipo: 'success', texto: `Archivo "${nombre}" eliminado del expediente y de Cloudflare R2.` })
+    } catch (err) {
+      setAviso({
+        tipo: 'error',
+        texto: err instanceof Error ? err.message : 'Error al eliminar el documento.',
+      })
+    }
   }
 
   // Emitir nueva receta médica formal conforme a DIGEMID / MINSA
@@ -1233,6 +1395,9 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
   // Documentos filtrados
   const documentosFiltrados = useMemo(() => {
     if (filtroTipoDoc === 'TODOS') return documentos
+    if (filtroTipoDoc === 'CONSENTIMIENTO_INFORMADO') {
+      return documentos.filter(d => d.tipoDocumento === 'CONSENTIMIENTO_INFORMADO' || d.tipoDocumento === 'INFORME')
+    }
     return documentos.filter(d => d.tipoDocumento === filtroTipoDoc)
   }, [documentos, filtroTipoDoc])
 
@@ -1242,10 +1407,23 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <BackLink to="/pacientes">
-          Volver a pacientes
-        </BackLink>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {citaIdFromUrl ? (
+          <BackLink
+            items={[
+              { label: 'Citas', to: '/citas' },
+              { label: `ND-${citaIdFromUrl.padStart(6, '0')}`, to: `/citas/${citaIdFromUrl}` },
+              { label: 'Paciente' },
+            ]}
+          />
+        ) : (
+          <BackLink
+            items={[
+              { label: 'Pacientes', to: '/pacientes' },
+              { label: nombreCompleto !== 'Cargando paciente…' ? nombreCompleto : 'Paciente' },
+            ]}
+          />
+        )}
       </div>
 
       <Toast aviso={aviso} onClose={() => setAviso(null)} />
@@ -1324,7 +1502,11 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                     <div>
                       <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Género</span>
                       <span className="font-semibold text-white truncate block mt-0.5">
-                        {(paciente as any).genero || 'Femenino'}
+                        {paciente.genero === 'MASCULINO'
+                          ? 'Masculino'
+                          : paciente.genero === 'FEMENINO'
+                            ? 'Femenino'
+                            : paciente.genero || 'No registrado'}
                       </span>
                     </div>
                   </div>
@@ -1348,8 +1530,8 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                   <div className="flex items-center gap-2.5 flex-1 min-w-0">
                     <div
                       className={`size-7 rounded-lg flex items-center justify-center shrink-0 ${totalAlergias > 0
-                          ? 'bg-rose-100 text-rose-600'
-                          : 'bg-emerald-100 text-emerald-700'
+                        ? 'bg-rose-100 text-rose-600'
+                        : 'bg-emerald-100 text-emerald-700'
                         }`}
                     >
                       <Icon name={totalAlergias > 0 ? 'warning' : 'shield'} size={15} />
@@ -1375,8 +1557,8 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                   <div className="flex items-center gap-2.5 flex-1 min-w-0">
                     <div
                       className={`size-7 rounded-lg flex items-center justify-center shrink-0 ${totalAntecedentes > 0
-                          ? 'bg-amber-100 text-amber-700'
-                          : 'bg-slate-100 text-slate-600'
+                        ? 'bg-amber-100 text-amber-700'
+                        : 'bg-slate-100 text-slate-600'
                         }`}
                     >
                       <Icon name={totalAntecedentes > 0 ? 'heart' : 'fileText'} size={15} />
@@ -1403,15 +1585,10 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
             <div className="flex items-center gap-6 whitespace-nowrap pt-3">
               {[
                 { id: 'DETALLES', label: 'Detalles del paciente' },
-                { id: 'ANTECEDENTES', label: 'Historia clínica' },
-                { id: 'ODONTOGRAMA', label: 'Odontograma' },
-                { id: 'EVOLUCIONES', label: 'Evolución' },
-                { id: 'PRESUPUESTOS', label: 'Tratamientos' },
-                { id: 'DOCUMENTOS', label: 'Radiografías' },
-                { id: 'RECETAS', label: 'Recetas' },
-                { id: 'CONSENTIMIENTOS', label: 'Consentimientos' },
+                { id: 'HISTORIA', label: 'Historia clínica' },
+                { id: 'ATENCIONES', label: 'Historial de atenciones' },
               ].map(tab => {
-                const active = tabActiva === tab.id
+                const active = tabActiva === tab.id || (tab.id === 'HISTORIA' && tabActiva === 'ANTECEDENTES')
                 return (
                   <button
                     key={tab.id}
@@ -1448,8 +1625,8 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                   <div className="p-4 sm:p-5 rounded-2xl bg-surface border border-line shadow-xs flex items-center gap-4">
                     <div
                       className={`size-12 rounded-xl flex items-center justify-center shrink-0 border ${paciente.activo
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                          : 'bg-slate-100 border-slate-200 text-slate-500'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                        : 'bg-slate-100 border-slate-200 text-slate-500'
                         }`}
                     >
                       <Icon name="shield" size={22} />
@@ -1471,8 +1648,8 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                   <div className="p-4 sm:p-5 rounded-2xl bg-surface border border-line shadow-xs flex items-center gap-4">
                     <div
                       className={`size-12 rounded-xl flex items-center justify-center shrink-0 border ${paciente.correoVerificado
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                          : 'bg-amber-50 border-amber-200 text-amber-600'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                        : 'bg-amber-50 border-amber-200 text-amber-600'
                         }`}
                     >
                       <Icon name={paciente.correoVerificado ? 'check' : 'alertCircle'} size={22} />
@@ -1621,15 +1798,15 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
             </div>
           )}
 
-          {/* TAB 1: HISTORIA CLÍNICA INTEGRAL (CONFORME A MOCKUP Y NTS N° 139-MINSA) */}
-          {tabActiva === 'ANTECEDENTES' && (
+          {/* TAB 2: HISTORIA CLÍNICA (CONFORME A MOCKUP IMAGEN 2 Y 5) */}
+          {(tabActiva === 'HISTORIA' || tabActiva === 'ANTECEDENTES') && (
             <div className="space-y-6 pt-2">
               {/* CABECERA DE LA PESTAÑA HISTORIA CLÍNICA */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                   <h1 className="text-xl font-bold text-ink tracking-tight">Historia clínica</h1>
                   <p className="text-xs text-muted mt-0.5">
-                    Información médica y odontológica organizada en un solo lugar.
+                    Antecedentes y condiciones generales de salud del paciente
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
@@ -1654,61 +1831,11 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                 </div>
               </div>
 
-              {/* CONTENIDO PRINCIPAL: 2 COLUMNAS (LAYOUT LIMPIO Y ESPACIOSO) */}
+              {/* CONTENIDO PRINCIPAL: 2 COLUMNAS (LAYOUT SEGÚN MOCKUP IMAGEN 2 Y 5) */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-                {/* COLUMNA IZQUIERDA (2/3): INFORMACIÓN CLÍNICA DETALLADA */}
+                {/* COLUMNA IZQUIERDA (2/3): ANTECEDENTES Y SALUD GENERAL + OTROS ANTECEDENTES */}
                 <div className="lg:col-span-2 space-y-6">
-                  {/* CARD 1: MOTIVO DE CONSULTA Y ANAMNESIS */}
-                  <Card className="p-6 sm:p-7 space-y-5 rounded-2xl shadow-xs border-line/80">
-                    <div className="flex items-center justify-between pb-3.5 border-b border-line/60">
-                      <div className="flex items-center gap-3">
-                        <div className="size-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center">
-                          <Icon name="fileText" size={18} />
-                        </div>
-                        <div>
-                          <h2 className="text-base font-bold text-ink">Motivo de consulta y anamnesis</h2>
-                          <p className="text-xs text-muted">Razón de la visita y relato cronológico del paciente</p>
-                        </div>
-                      </div>
-                      <Badge tone={camposClinicos.motivoConsulta ? 'blue' : 'gray'}>
-                        {camposClinicos.motivoConsulta ? 'Evaluación registrada' : 'Sin motivo registrado'}
-                      </Badge>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div>
-                        <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1.5">
-                          Motivo de Consulta
-                        </span>
-                        {camposClinicos.motivoConsulta ? (
-                          <p className="text-sm text-ink font-semibold leading-relaxed">
-                            {camposClinicos.motivoConsulta}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-muted/70 italic">
-                            No se ha especificado el motivo de consulta.
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="pt-2">
-                        <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1.5">
-                          Enfermedad Actual / Anamnesis
-                        </span>
-                        {camposClinicos.enfermedadActual ? (
-                          <p className="text-xs text-ink/90 font-medium leading-relaxed">
-                            {camposClinicos.enfermedadActual}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-muted/70 italic">
-                            Sin información adicional registrada de la enfermedad actual.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </Card>
-
-                  {/* CARD 2: ANTECEDENTES Y SALUD GENERAL */}
+                  {/* CARD 1: ANTECEDENTES Y SALUD GENERAL */}
                   <Card className="p-6 sm:p-7 space-y-5 rounded-2xl shadow-xs border-line/80">
                     <div className="flex items-center justify-between pb-3.5 border-b border-line/60">
                       <div className="flex items-center gap-3">
@@ -1717,7 +1844,7 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                         </div>
                         <div>
                           <h2 className="text-base font-bold text-ink">Antecedentes y salud general</h2>
-                          <p className="text-xs text-muted">Historial de alergias, patologías sistémicas y hábitos</p>
+                          <p className="text-xs text-muted">Información clínica vigente del paciente</p>
                         </div>
                       </div>
                       {puedeEditar && (
@@ -1733,10 +1860,10 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                     </div>
 
                     <div className="space-y-5">
-                      {/* ALERGIAS INTEGRADAS DENTRO DE ANTECEDENTES (DESTACADAS CON PRIORIDAD CLÍNICA) */}
+                      {/* ALERGIAS A MEDICAMENTOS O SUSTANCIAS */}
                       <div className={`p-4 rounded-xl border transition-colors ${alergiasLista.length > 0
-                          ? 'border-rose-200 bg-rose-50/50'
-                          : 'border-line/50 bg-alt/20'
+                        ? 'border-rose-200 bg-rose-50/50'
+                        : 'border-line/50 bg-alt/20'
                         }`}>
                         <div className="flex items-center gap-2 mb-2">
                           <span className={alergiasLista.length > 0 ? 'text-rose-600' : 'text-muted'}>
@@ -1760,12 +1887,12 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                           </div>
                         ) : (
                           <p className="text-xs text-muted/90 italic">
-                            No se reportan alergias a fármacos ni a anestésicos locales.
+                            No se reportan alergias a fármacos ni a sustancias.
                           </p>
                         )}
                       </div>
 
-                      {/* PATOLOGÍAS SISTÉMICAS EN CHIPS CLAROS */}
+                      {/* ANTECEDENTES MÉDICOS · PATOLOGÍAS */}
                       <div>
                         <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-2">
                           Antecedentes Médicos · Patologías
@@ -1787,12 +1914,12 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                           </p>
                         ) : (
                           <p className="text-xs text-muted/90 italic">
-                            No se registran patologías sistémicas relevantes.
+                            Sin información registrada.
                           </p>
                         )}
                       </div>
 
-                      {/* HÁBITOS DEL PACIENTE */}
+                      {/* HÁBITOS Y FACTORES DE RIESGO */}
                       <div>
                         <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-2">
                           Hábitos y Factores de Riesgo
@@ -1810,12 +1937,12 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                           </div>
                         ) : (
                           <p className="text-xs text-muted/90 italic">
-                            Sin hábitos perjudiciales registrados.
+                            Sin información registrada.
                           </p>
                         )}
                       </div>
 
-                      {/* FILA COMPACTA Y LIMPIA: MEDICAMENTOS Y ANTECEDENTES ODONTOLÓGICOS */}
+                      {/* FILA: MEDICAMENTOS ACTUALES Y ANTECEDENTES ODONTOLÓGICOS */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-line/40">
                         <div>
                           <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-2">
@@ -1834,7 +1961,7 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                             </div>
                           ) : (
                             <p className="text-xs text-muted/90 italic">
-                              No consume medicamentos de forma habitual.
+                              Sin información registrada.
                             </p>
                           )}
                         </div>
@@ -1844,7 +1971,13 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                             Antecedentes Odontológicos
                           </span>
                           <p className="text-xs text-ink font-medium leading-relaxed">
-                            {camposClinicos.antecedentesOdontologicos || 'No registra antecedentes odontológicos previos.'}
+                            {camposClinicos.antecedentesOdontologicos ? (
+                              camposClinicos.antecedentesOdontologicos
+                            ) : (
+                              <span className="text-muted/90 italic font-normal">
+                                Sin información registrada.
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -1854,239 +1987,116 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                       La ausencia de registros no equivale a una respuesta negativa del paciente.
                     </p>
                   </Card>
-
-                  {/* CARD 3: EXPLORACIÓN Y EVALUACIÓN CLÍNICA */}
-                  <Card className="p-6 sm:p-7 space-y-5 rounded-2xl shadow-xs border-line/80">
-                    <div className="flex items-center justify-between pb-3.5 border-b border-line/60">
-                      <div className="flex items-center gap-3">
-                        <div className="size-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-                          <Icon name="search" size={18} />
-                        </div>
-                        <div>
-                          <h2 className="text-base font-bold text-ink">Exploración y evaluación clínica</h2>
-                          <p className="text-xs text-muted">Examen físico de cavidad oral, tejidos blandos y ATM</p>
-                        </div>
-                      </div>
-                      {puedeEditar && (
-                        <button
-                          type="button"
-                          onClick={() => abrirEditarHistoria('examen')}
-                          className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <span>Editar</span>
-                          <Icon name="externalLink" size={14} />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="p-4 rounded-xl bg-alt/30 border border-line/60 space-y-1.5">
-                          <span className="text-[11px] font-bold text-muted uppercase tracking-wider block">
-                            Examen Extraoral
-                          </span>
-                          <p className="text-xs text-ink font-medium leading-relaxed">
-                            {camposClinicos.examenExtraoral || 'Sin hallazgos extraorales registrados.'}
-                          </p>
-                        </div>
-
-                        <div className="p-4 rounded-xl bg-alt/30 border border-line/60 space-y-1.5">
-                          <span className="text-[11px] font-bold text-muted uppercase tracking-wider block">
-                            Examen Intraoral
-                          </span>
-                          <p className="text-xs text-ink font-medium leading-relaxed">
-                            {camposClinicos.examenIntraoral || 'Sin hallazgos intraorales registrados.'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1">
-                          Observaciones Clínicas
-                        </span>
-                        <p className="text-xs text-ink font-medium leading-relaxed">
-                          {camposClinicos.observacionesClinicas || 'Sin observaciones clínicas adicionales.'}
-                        </p>
-                      </div>
-                    </div>
-                  </Card>
-
-                  {/* CARD 4: DIAGNÓSTICO Y PLAN DE ATENCIÓN */}
-                  <Card className="p-6 sm:p-7 space-y-5 rounded-2xl shadow-xs border-line/80">
-                    <div className="flex items-center justify-between pb-3.5 border-b border-line/60">
-                      <div className="flex items-center gap-3">
-                        <div className="size-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                          <Icon name="file" size={18} />
-                        </div>
-                        <div>
-                          <h2 className="text-base font-bold text-ink">Diagnóstico y plan de atención</h2>
-                          <p className="text-xs text-muted">Juicio clínico preliminar y pasos terapéuticos planificados</p>
-                        </div>
-                      </div>
-                      {puedeEditar && (
-                        <button
-                          type="button"
-                          onClick={() => abrirEditarHistoria('diagnostico')}
-                          className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <span>+ Agregar / Editar</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="space-y-4">
-                      <div>
-                        <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1.5">
-                          Diagnóstico Presuntivo / Definitivo
-                        </span>
-                        <p className="text-sm font-semibold text-ink leading-relaxed">
-                          {camposClinicos.diagnostico || 'Sin diagnóstico registrado aún.'}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-line/40">
-                        <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1.5">
-                          Plan de Tratamiento Propuesto
-                        </span>
-                        <p className="text-xs text-ink font-medium whitespace-pre-line leading-relaxed">
-                          {camposClinicos.planTratamiento || 'Pendiente de formulación de plan de tratamiento.'}
-                        </p>
-                      </div>
-                    </div>
-                  </Card>
                 </div>
 
-                {/* COLUMNA DERECHA (1/3): ESTADO, ACTIVIDAD Y ACCESOS RÁPIDOS */}
+                {/* COLUMNA DERECHA (1/3): ESTADO DE LA HISTORIA Y HISTORIAL DE CAMBIOS CLÍNICOS */}
                 <div className="lg:col-span-1 space-y-5">
-                  {/* CARD: ESTADO DE LA HISTORIA */}
+                  {/* CARD: ESTADO DE LA HISTORIA (SEGÚN IMAGEN 2) */}
                   <Card className="p-5 space-y-3.5">
                     <div className="flex items-center gap-2.5 pb-2.5 border-b border-line">
                       <div className="size-8 rounded-lg bg-blue-50 text-brand flex items-center justify-center">
                         <Icon name="bookOpen" size={16} />
                       </div>
-                      <h3 className="text-sm font-bold text-ink">Estado de la historia</h3>
+                      <div>
+                        <h3 className="text-sm font-bold text-ink">Estado de la historia</h3>
+                        <span className="text-[11px] text-muted font-medium">
+                          Expediente HC-{String(historia?.id || paciente.id).padStart(6, '0')}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <Badge tone="blue">En elaboración</Badge>
-                      <span className="text-xs text-muted">Información por completar</span>
+                    <div>
+                      <Badge tone="green">Historia registrada</Badge>
                     </div>
 
-                    <p className="text-xs text-muted leading-relaxed">
-                      Completa las secciones pendientes para mantener la historia clínica actualizada.
-                    </p>
-
-                    {puedeEditar && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="w-full justify-between mt-1 text-xs"
-                        onClick={() => abrirEditarHistoria()}
-                      >
-                        <span>Revisar campos pendientes</span>
-                        <Icon name="chevronRight" size={14} />
-                      </Button>
-                    )}
+                    <div className="pt-1 border-t border-line/40">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-0.5">
+                        Última actualización
+                      </span>
+                      <p className="text-xs font-bold text-ink">
+                        {formatearFechaLarga(historia?.fechaActualizacion || historia?.fechaCreacion)}
+                      </p>
+                      <p className="text-[11px] text-muted mt-0.5">Información general vigente.</p>
+                    </div>
                   </Card>
 
-                  {/* CARD: ACTIVIDAD RECIENTE */}
-                  <Card className="p-5 space-y-3.5">
+                  {/* CARD: HISTORIAL DE CAMBIOS CLÍNICOS (SEGÚN IMAGEN 2 Y 5) */}
+                  <Card className="p-5 space-y-4">
                     <div className="flex items-center gap-2.5 pb-2.5 border-b border-line">
                       <div className="size-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
                         <Icon name="clock" size={16} />
                       </div>
-                      <h3 className="text-sm font-bold text-ink">Actividad reciente</h3>
+                      <div>
+                        <h3 className="text-sm font-bold text-ink">Historial de cambios clínicos</h3>
+                        <p className="text-[11px] text-muted">Actualizaciones de antecedentes y alergias</p>
+                      </div>
                     </div>
 
-                    <div className="space-y-3.5 text-xs">
-                      {eventosHistorial.length > 0 ? (
-                        eventosHistorial.slice(0, 3).map((evt, idx) => (
+                    {/* TIMELINE DE CAMBIOS CLÍNICOS */}
+                    <div className="space-y-4 text-xs">
+                      {historialCambiosClinicos.length > 0 ? (
+                        historialCambiosClinicos.map((cambio, idx) => (
                           <div
-                            key={evt.id}
-                            className={`relative pl-5 ${idx < Math.min(eventosHistorial.length - 1, 2) ? 'pb-3 border-l-2 border-line' : ''
-                              }`}
+                            key={cambio.id}
+                            className={`relative pl-5 ${
+                              idx < historialCambiosClinicos.length ? 'pb-4 border-l-2 border-line' : ''
+                            }`}
                           >
-                            <div
-                              className={`absolute -left-[5px] top-0.5 size-2.5 rounded-full ring-4 ring-surface ${evt.tono === 'green'
-                                  ? 'bg-emerald-500'
-                                  : evt.tono === 'purple'
-                                    ? 'bg-purple-500'
-                                    : evt.tono === 'amber'
-                                      ? 'bg-amber-500'
-                                      : 'bg-brand'
-                                }`}
-                            />
+                            <div className="absolute -left-[5px] top-1 size-2.5 rounded-full bg-brand ring-4 ring-surface" />
+
                             <span className="text-[10px] font-bold text-muted uppercase tracking-wider block">
-                              {evt.tipo} • {new Date(evt.fecha).toLocaleDateString()}
+                              {formatearFechaLarga(cambio.fecha)}
                             </span>
-                            <p className="text-xs font-bold text-ink mt-0.5 line-clamp-1">{evt.titulo}</p>
-                            <p className="text-[11px] text-muted line-clamp-1">{evt.subtitulo}</p>
+                            <h4 className="text-xs font-bold text-ink mt-0.5">{cambio.titulo}</h4>
+                            <p className="text-[11px] text-muted mt-0.5">{cambio.descripcion}</p>
+
+                            {/* DIFF ANTERIOR -> ACTUAL */}
+                            {cambio.anterior && cambio.actual && (
+                              <div className="flex items-center gap-2.5 p-2 rounded-lg border border-line bg-canvas text-xs mt-2">
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-[9px] uppercase font-bold text-muted block">Anterior</span>
+                                  <span className="text-[11px] font-medium text-ink truncate block">
+                                    {cambio.anterior}
+                                  </span>
+                                </div>
+                                <Icon name="chevronRight" size={13} className="text-muted shrink-0" />
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-[9px] uppercase font-bold text-muted block">Actual</span>
+                                  <span className="text-[11px] font-bold text-ink truncate block">
+                                    {cambio.actual}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* BOTÓN VER ATENCIÓN */}
+                            {cambio.citaId && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => irAAtencion(cambio.citaId)}
+                                className="mt-2 text-xs font-semibold gap-1.5 border-line hover:border-brand hover:text-brand bg-white"
+                              >
+                                <span>Ver atención</span>
+                                <Icon name="calendar" size={13} />
+                              </Button>
+                            )}
                           </div>
                         ))
-                      ) : (
-                        <div className="relative pl-5 border-l-2 border-line">
-                          <div className="absolute -left-[5px] top-0.5 size-2.5 rounded-full bg-brand ring-4 ring-surface" />
-                          <span className="text-[10px] font-bold text-muted uppercase tracking-wider block">
-                            Registro inicial
-                          </span>
-                          <p className="text-xs font-bold text-ink mt-0.5">Historia clínica creada</p>
-                          <p className="text-[11px] text-muted">Se abrió la ficha para registrar la evaluación inicial.</p>
-                        </div>
-                      )}
-                    </div>
-                  </Card>
+                      ) : null}
 
-                  {/* CARD: ACCESOS RÁPIDOS */}
-                  <Card className="p-5 space-y-3">
-                    <div className="flex items-center gap-2.5 pb-2.5 border-b border-line">
-                      <div className="size-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
-                        <Icon name="externalLink" size={16} />
+                      {/* ENTRADA BASE: APERTURA DE HISTORIA */}
+                      <div className="relative pl-5 border-l-2 border-line">
+                        <div className="absolute -left-[5px] top-1 size-2.5 rounded-full bg-slate-400 ring-4 ring-surface" />
+                        <span className="text-[10px] font-bold text-muted uppercase tracking-wider block">
+                          {formatearFechaLarga(historia?.fechaCreacion)}
+                        </span>
+                        <h4 className="text-xs font-bold text-ink mt-0.5">Apertura de historia clínica digital</h4>
+                        <p className="text-[11px] text-muted mt-0.5">Registro inicial de antecedentes.</p>
+                        <span className="text-[10px] font-semibold text-brand block mt-1">
+                          Expediente HC-{String(historia?.id || paciente.id).padStart(6, '0')}
+                        </span>
                       </div>
-                      <h3 className="text-sm font-bold text-ink">Accesos rápidos</h3>
-                    </div>
-
-                    <div className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => cambiarTab('ODONTOGRAMA')}
-                        className="w-full p-2.5 rounded-xl border border-line bg-surface hover:bg-hover hover:border-brand/40 text-xs font-semibold text-ink flex items-center justify-between transition-all cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Icon name="tooth" size={15} className="text-brand" />
-                          Ir al odontograma
-                        </span>
-                        <Icon name="externalLink" size={13} className="text-muted" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setModalEvolucionAbierto(true)}
-                        className="w-full p-2.5 rounded-xl border border-line bg-surface hover:bg-hover hover:border-brand/40 text-xs font-semibold text-ink flex items-center justify-between transition-all cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Icon name="edit" size={15} className="text-brand" />
-                          Registrar evolución
-                        </span>
-                        <Icon name="externalLink" size={13} className="text-muted" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => cambiarTab('PRESUPUESTOS')}
-                        className="w-full p-2.5 rounded-xl border border-line bg-surface hover:bg-hover hover:border-brand/40 text-xs font-semibold text-ink flex items-center justify-between transition-all cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Icon name="clipboard" size={15} className="text-brand" />
-                          Ver tratamientos
-                        </span>
-                        <Icon name="externalLink" size={13} className="text-muted" />
-                      </button>
-                    </div>
-
-                    <div className="pt-2 text-center">
-                      <span className="text-[10px] text-muted font-medium">
-                        Norma Técnica NTS N° 139-MINSA/2018/DGIEM
-                      </span>
                     </div>
                   </Card>
                 </div>
@@ -2094,14 +2104,57 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
             </div>
           )}
 
+          {/* TAB 3: HISTORIAL DE ATENCIONES (MASTER-DETAIL VISOR CLÍNICO CONFORME A MOCKUP) */}
+          {tabActiva === 'ATENCIONES' && (
+            <HistorialAtencionesView
+              evoluciones={evoluciones}
+              historia={historia}
+              paciente={paciente}
+              odontograma={odontograma}
+              condiciones={condiciones}
+              piezasCatalogo={piezasCatalogo}
+              planesTratamiento={planesTratamiento}
+              documentos={documentos}
+              recetas={recetas}
+              citaInicialId={citaSeleccionadaParaVisor}
+              onVerHistoriaGeneral={() => cambiarTab('HISTORIA')}
+            />
+          )}
+
           {/* TAB 1: ODONTOGRAMA DIGITAL */}
           {tabActiva === 'ODONTOGRAMA' && (
             <div className="space-y-4">
+              {odontograma && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-brand/30 bg-brand/5">
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 place-items-center rounded-xl bg-brand text-white shrink-0">
+                      <Icon name="clipboard" size={20} />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold text-ink">Planes de Tratamiento derivados del Odontograma</p>
+                      <p className="text-xs text-ink-soft">
+                        Genera automáticamente una cotización clínica formal a partir de las afecciones detectadas para agendar citas subsecuentes.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="flex items-center justify-center gap-1.5 shrink-0"
+                    onClick={() => void handleGenerarPlanDesdeOdontograma()}
+                    disabled={generandoPlan || !puedeEditar}
+                  >
+                    <Icon name="clipboard" size={14} />
+                    <span>{generandoPlan ? 'Generando cotización…' : 'Generar Plan de Tratamiento'}</span>
+                  </Button>
+                </div>
+              )}
+
               <OdontogramView
                 odontograma={odontograma}
                 condiciones={condiciones}
                 piezasCatalogo={piezasCatalogo}
-                readOnly={!puedeEditar}
+                readOnly={true}
                 isAdmin={esAdmin}
                 guardando={guardando}
                 onActualizarPieza={handleActualizarPieza}
@@ -2188,11 +2241,11 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                 <Table columns={COLUMNS_TRATAMIENTOS}>
                   <TableState
                     colSpan={COLUMNS_TRATAMIENTOS.length}
-                    empty={presupuestoItems.length === 0}
-                    emptyLabel="No hay tratamientos presupuestados aún. Marca las afecciones en el Odontograma para armar la cotización."
+                    empty={itemsEfectivosTratamiento.length === 0}
+                    emptyLabel="No hay tratamientos presupuestados aún. Ve a la pestaña de Odontograma y pulsa 'Generar Plan de Tratamiento'."
                   />
 
-                  {presupuestoItems.map((item) => {
+                  {itemsEfectivosTratamiento.map((item) => {
                     const nombrePieza =
                       piezasCatalogo.find(p => p.numeroPieza === item.numeroPieza)?.nombre?.replace(/\s*\(\d+\)$/, '') ||
                       NOMBRES_ANATOMICOS_DEFAULT[item.numeroPieza] ||
@@ -2230,12 +2283,10 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
 
                         {/* DIAGNÓSTICO / PROCEDIMIENTO */}
                         <td>
-                          <span className="font-bold block text-ink text-xs">{item.nombreCondicion}</span>
-                          {item.observacion && item.observacion.trim().toLowerCase() !== item.nombreCondicion.trim().toLowerCase() && (
-                            <span className="text-[11px] text-muted italic line-clamp-1">
-                              {item.observacion}
-                            </span>
-                          )}
+                          <span className="font-bold block text-ink text-xs">{item.procedimientoSugerido || item.nombreCondicion}</span>
+                          <span className="text-[11px] text-muted italic line-clamp-1">
+                            Diagnóstico: {item.nombreCondicion} {item.observacion ? `- ${item.observacion}` : ''}
+                          </span>
                         </td>
 
                         {/* ESTADO CLÍNICO */}
@@ -2244,19 +2295,19 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                             tone={
                               item.estado === 'REALIZADO'
                                 ? 'green'
-                                : item.estado === 'PROGRAMADO'
+                                : item.estado === 'EN_PROCESO' || item.estado === 'PROGRAMADO'
                                   ? 'blue'
-                                  : item.estado === 'PRESUPUESTADO'
+                                  : item.estado === 'PENDIENTE' || item.estado === 'PRESUPUESTADO'
                                     ? 'purple'
-                                    : 'red'
+                                    : 'gray'
                             }
                           >
                             {item.estado === 'REALIZADO'
                               ? 'Realizado'
-                              : item.estado === 'PROGRAMADO'
-                                ? 'Programado'
-                                : item.estado === 'PRESUPUESTADO'
-                                  ? 'Presupuestado'
+                              : item.estado === 'EN_PROCESO' || item.estado === 'PROGRAMADO'
+                                ? 'En proceso'
+                                : item.estado === 'PENDIENTE' || item.estado === 'PRESUPUESTADO'
+                                  ? 'Pendiente'
                                   : 'Hallazgo'}
                           </Badge>
                         </td>
@@ -2266,94 +2317,71 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                           S/. {item.costo.toFixed(2)}
                         </td>
 
-                        {/* ACCIONES (ESTÁNDAR NEODENT CON ROWACTIONS / KEBABMENU "...") */}
+                        {/* ACCIONES */}
                         <ActionsCell align="center">
                           <RowActions
                             actions={[
-                              // 1. Programar cita (para hallazgo o presupuestado)
-                              {
-                                label: 'Programar cita / tratamiento',
-                                icon: 'calendar',
-                                onClick: () =>
-                                  handleActualizarPieza(
-                                    item.numeroPieza,
-                                    supEfectiva,
-                                    item.idCondicion,
-                                    item.observacion,
-                                    'PROGRAMADO',
-                                    item.codigoCondicion
-                                  ),
-                                show: puedeEditar && (item.estado === 'HALLAZGO' || item.estado === 'PRESUPUESTADO'),
-                                disabled: guardando,
-                              },
-                              // 2. Marcar como realizado (en cita)
+                              // Si es persistido en BD
                               {
                                 label: 'Marcar como realizado',
                                 icon: 'check',
                                 variant: 'success',
-                                onClick: () =>
-                                  handleActualizarPieza(
-                                    item.numeroPieza,
-                                    supEfectiva,
-                                    item.idCondicion,
-                                    item.observacion,
-                                    'REALIZADO',
-                                    item.codigoCondicion
-                                  ),
+                                onClick: () => {
+                                  if (item.esPersistido) {
+                                    void handleCambiarEstadoItemTratamiento(Number(item.id), 'REALIZADO')
+                                  } else {
+                                    handleActualizarPieza(
+                                      item.numeroPieza,
+                                      supEfectiva,
+                                      item.idCondicion,
+                                      item.observacion,
+                                      'REALIZADO',
+                                      item.codigoCondicion
+                                    )
+                                  }
+                                },
                                 show: puedeEditar && item.estado !== 'REALIZADO',
                                 disabled: guardando,
                               },
-                              // 3. Volver a presupuestado (desprogramar)
                               {
-                                label: 'Volver a presupuestado',
-                                icon: 'refreshCw',
-                                onClick: () =>
-                                  handleActualizarPieza(
-                                    item.numeroPieza,
-                                    supEfectiva,
-                                    item.idCondicion,
-                                    item.observacion,
-                                    'PRESUPUESTADO',
-                                    item.codigoCondicion
-                                  ),
-                                show: puedeEditar && item.estado === 'PROGRAMADO',
+                                label: 'Poner en proceso',
+                                icon: 'calendar',
+                                onClick: () => {
+                                  if (item.esPersistido) {
+                                    void handleCambiarEstadoItemTratamiento(Number(item.id), 'EN_PROCESO')
+                                  } else {
+                                    handleActualizarPieza(
+                                      item.numeroPieza,
+                                      supEfectiva,
+                                      item.idCondicion,
+                                      item.observacion,
+                                      'PROGRAMADO',
+                                      item.codigoCondicion
+                                    )
+                                  }
+                                },
+                                show: puedeEditar && item.estado !== 'EN_PROCESO' && item.estado !== 'REALIZADO',
                                 disabled: guardando,
                               },
-                              // 4. Reabrir tratamiento (si ya concluyó pero se requiere corregir)
                               {
-                                label: 'Reabrir tratamiento',
+                                label: 'Reabrir / Dejar pendiente',
                                 icon: 'refreshCw',
-                                onClick: () =>
-                                  handleActualizarPieza(
-                                    item.numeroPieza,
-                                    supEfectiva,
-                                    item.idCondicion,
-                                    item.observacion,
-                                    'PROGRAMADO',
-                                    item.codigoCondicion
-                                  ),
+                                onClick: () => {
+                                  if (item.esPersistido) {
+                                    void handleCambiarEstadoItemTratamiento(Number(item.id), 'PENDIENTE')
+                                  } else {
+                                    handleActualizarPieza(
+                                      item.numeroPieza,
+                                      supEfectiva,
+                                      item.idCondicion,
+                                      item.observacion,
+                                      'PRESUPUESTADO',
+                                      item.codigoCondicion
+                                    )
+                                  }
+                                },
                                 show: puedeEditar && item.estado === 'REALIZADO',
                                 disabled: guardando,
-                              },
-                              // 5. Ver detalle anatómico en el Odontograma
-                              {
-                                label: 'Ver en Odontograma',
-                                icon: 'tooth',
-                                onClick: () => cambiarTab('ODONTOGRAMA'),
-                              },
-                              // 6. Eliminar afección / restaurar pieza a normal
-                              {
-                                label: 'Eliminar del presupuesto',
-                                icon: 'trash',
-                                danger: true,
-                                dividerBefore: true,
-                                show: puedeEditar,
-                                disabled: guardando,
-                                onClick: () =>
-                                  handleLimpiarPieza(
-                                    item.numeroPieza,
-                                    item.superficie === 'GENERAL' ? undefined : item.superficie
-                                  ),
                               },
                             ]}
                           />
@@ -2509,7 +2537,7 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                   { id: 'RADIOGRAFIA_PERIAPICAL', label: 'Periapicales' },
                   { id: 'FOTOGRAFIA_CLINICA', label: 'Fotos Intraorales' },
                   { id: 'TOMOGRAFIA', label: 'Tomografías CBCT' },
-                  { id: 'CONSENTIMIENTO_INFORMADO', label: 'Consentimientos' },
+                  { id: 'CONSENTIMIENTO_INFORMADO', label: 'Consentimientos e Informes' },
                 ].map(f => (
                   <button
                     key={f.id}
@@ -2539,7 +2567,6 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                       className="group rounded-xl border border-line bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
                     >
                       <div
-                        className="relative aspect-video bg-black/90 cursor-pointer overflow-hidden flex items-center justify-center"
                         onClick={() => {
                           setDocSeleccionadoViewer(doc)
                           setViewerZoom(1)
@@ -2547,19 +2574,12 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                           setViewerInvertido(false)
                         }}
                       >
-                        {doc.urlVisualizacion ? (
-                          <img
-                            src={doc.urlVisualizacion}
-                            alt={doc.nombreOriginal}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                          />
-                        ) : (
-                          <Icon name="file" size={32} className="text-white/60" />
-                        )}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white">
-                          <Icon name="search" size={20} />
-                          <span className="text-xs font-bold">Abrir Visor</span>
-                        </div>
+                        <ArchivoClinicoThumbnail
+                          url={doc.urlVisualizacion}
+                          nombre={doc.nombreOriginal}
+                          tipo={doc.tipoDocumento}
+                          tipoMime={doc.tipoMime}
+                        />
                       </div>
 
                       <div className="p-3 space-y-1.5">
@@ -2962,106 +2982,132 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
             )}
           </AnimatePresence>
 
-          {/* MODAL: LIGHTBOX / VISOR INTERACTIVO DE RADIOGRAFÍAS */}
+          {/* MODAL: LIGHTBOX / VISOR INTERACTIVO DE RADIOGRAFÍAS / DOCUMENTOS */}
           <AnimatePresence>
-            {docSeleccionadoViewer && (
-              <div className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white">
-                {/* BARRA SUPERIOR DE HERRAMIENTAS */}
-                <div className="flex items-center justify-between p-4 border-b border-white/10 bg-black/40">
-                  <div className="flex items-center gap-3">
-                    <span className="p-2 rounded-lg bg-brand/20 text-brand">
-                      <Icon name="image" size={18} />
-                    </span>
-                    <div>
-                      <h3 className="text-sm font-bold text-white truncate max-w-md">
-                        {docSeleccionadoViewer.nombreOriginal}
-                      </h3>
-                      <span className="text-[11px] text-white/60">
-                        {docSeleccionadoViewer.tipoDocumento.replace('_', ' ')} · Zoom: {Math.round(viewerZoom * 100)}%
+            {docSeleccionadoViewer && (() => {
+              const esPdfViewer = docSeleccionadoViewer.tipoMime === 'application/pdf' ||
+                docSeleccionadoViewer.urlVisualizacion?.startsWith('data:application/pdf') ||
+                /\.pdf$/i.test(docSeleccionadoViewer.nombreOriginal)
+
+              return (
+                <div className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white">
+                  {/* BARRA SUPERIOR DE HERRAMIENTAS */}
+                  <div className="flex items-center justify-between p-4 border-b border-white/10 bg-black/40">
+                    <div className="flex items-center gap-3">
+                      <span className={`p-2 rounded-lg ${esPdfViewer ? 'bg-rose-500/20 text-rose-400' : 'bg-brand/20 text-brand'}`}>
+                        <Icon name={esPdfViewer ? 'fileText' : 'image'} size={18} />
                       </span>
+                      <div>
+                        <h3 className="text-sm font-bold text-white truncate max-w-md">
+                          {docSeleccionadoViewer.nombreOriginal}
+                        </h3>
+                        <span className="text-[11px] text-white/60">
+                          {docSeleccionadoViewer.tipoDocumento.replace('_', ' ')}
+                          {!esPdfViewer && ` · Zoom: ${Math.round(viewerZoom * 100)}%`}
+                          {esPdfViewer && ' · Documento PDF'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* CONTROLES DEL VISOR (Solo zoom/rotación/inversión para radiografías/imágenes) */}
+                    <div className="flex items-center gap-2">
+                      {!esPdfViewer && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setViewerZoom(z => Math.max(0.5, z - 0.25))}
+                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+                            title="Alejar Zoom"
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setViewerZoom(1)}
+                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+                            title="Restablecer Zoom"
+                          >
+                            100%
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setViewerZoom(z => Math.min(3, z + 0.25))}
+                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+                            title="Acercar Zoom"
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setViewerRotacion(r => (r + 90) % 360)}
+                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+                            title="Rotar 90°"
+                          >
+                            ↻ Rotar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setViewerInvertido(i => !i)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                              viewerInvertido ? 'bg-brand text-white' : 'bg-white/10 hover:bg-white/20 text-white'
+                            }`}
+                            title="Invertir contraste (Negativo)"
+                          >
+                            ◐ Invertir
+                          </button>
+                        </>
+                      )}
+                      {docSeleccionadoViewer.urlVisualizacion && (
+                        <a
+                          href={docSeleccionadoViewer.urlVisualizacion}
+                          target="_blank"
+                          rel="noreferrer"
+                          download={docSeleccionadoViewer.nombreOriginal}
+                          className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1.5"
+                          title="Descargar archivo"
+                        >
+                          <Icon name="download" size={14} />
+                          <span className="hidden sm:inline">Descargar</span>
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDocSeleccionadoViewer(null)}
+                        className="p-1.5 rounded-lg bg-white/10 hover:bg-red-500/80 text-white ml-2 text-sm font-bold"
+                      >
+                        ✕
+                      </button>
                     </div>
                   </div>
 
-                  {/* CONTROLES DEL VISOR CLÍNICO */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setViewerZoom(z => Math.max(0.5, z - 0.25))}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
-                      title="Alejar Zoom"
-                    >
-                      -
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewerZoom(1)}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
-                      title="Restablecer Zoom"
-                    >
-                      100%
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewerZoom(z => Math.min(3, z + 0.25))}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
-                      title="Acercar Zoom"
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewerRotacion(r => (r + 90) % 360)}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
-                      title="Rotar 90°"
-                    >
-                      ↻ Rotar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewerInvertido(i => !i)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${viewerInvertido ? 'bg-brand text-white' : 'bg-white/10 hover:bg-white/20 text-white'
-                        }`}
-                      title="Invertir contraste (Negativo)"
-                    >
-                      ◐ Invertir
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDocSeleccionadoViewer(null)}
-                      className="p-1.5 rounded-lg bg-white/10 hover:bg-red-500/80 text-white ml-2 text-sm font-bold"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-
-                {/* LIENZO DE IMAGEN */}
-                <div className="flex-1 flex items-center justify-center overflow-auto p-4 select-none">
-                  <div
-                    style={{
-                      transform: `scale(${viewerZoom}) rotate(${viewerRotacion}deg)`,
-                      filter: viewerInvertido ? 'invert(1) contrast(1.2)' : 'none',
-                      transition: 'transform 0.15s ease',
-                    }}
-                    className="max-w-4xl max-h-[80vh] flex items-center justify-center"
-                  >
-                    {docSeleccionadoViewer.urlVisualizacion?.startsWith('data:application/pdf') || docSeleccionadoViewer.tipoMime === 'application/pdf' ? (
+                  {/* LIENZO DE VISUALIZACIÓN */}
+                  <div className="flex-1 flex items-center justify-center overflow-auto p-4 select-none">
+                    {esPdfViewer ? (
                       <iframe
                         src={docSeleccionadoViewer.urlVisualizacion || ''}
                         title={docSeleccionadoViewer.nombreOriginal}
-                        className="w-[85vw] h-[75vh] rounded bg-white"
+                        className="w-[85vw] h-[78vh] rounded-lg bg-white border-0 shadow-2xl"
                       />
                     ) : (
-                      <img
-                        src={docSeleccionadoViewer.urlVisualizacion}
-                        alt={docSeleccionadoViewer.nombreOriginal}
-                        className="max-h-[80vh] object-contain rounded shadow-2xl"
-                      />
+                      <div
+                        style={{
+                          transform: `scale(${viewerZoom}) rotate(${viewerRotacion}deg)`,
+                          filter: viewerInvertido ? 'invert(1) contrast(1.2)' : 'none',
+                          transition: 'transform 0.15s ease',
+                        }}
+                        className="max-w-4xl max-h-[80vh] flex items-center justify-center"
+                      >
+                        <img
+                          src={docSeleccionadoViewer.urlVisualizacion}
+                          alt={docSeleccionadoViewer.nombreOriginal}
+                          className="max-h-[80vh] object-contain rounded shadow-2xl"
+                        />
+                      </div>
                     )}
                   </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
           </AnimatePresence>
 
           {/* MODAL: SUBIR RADIOGRAFÍA O DOCUMENTO */}
@@ -3106,6 +3152,7 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                         <option value="FOTOGRAFIA_CLINICA">Fotografía Clínica Intraoral</option>
                         <option value="TOMOGRAFIA">Tomografía Computarizada (CBCT)</option>
                         <option value="CONSENTIMIENTO_INFORMADO">Consentimiento Informado Firmado</option>
+                        <option value="INFORME">Informe Clínico</option>
                       </select>
                     </div>
 
@@ -3136,11 +3183,10 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                           const file = e.dataTransfer.files?.[0]
                           if (file) handleSeleccionarArchivo(file)
                         }}
-                        className={`border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer select-none ${
-                          isDraggingArchivo
+                        className={`border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer select-none ${isDraggingArchivo
                             ? 'border-brand bg-brand/10 scale-[1.01]'
                             : 'border-line hover:border-brand hover:bg-hover/50'
-                        }`}
+                          }`}
                       >
                         <div className="w-12 h-12 rounded-full bg-brand/10 text-brand flex items-center justify-center mx-auto mb-2.5">
                           <Icon name="image" size={24} />
@@ -3847,8 +3893,8 @@ export function ClinicalHistoryPage({ defaultTab = 'DETALLES' }: { defaultTab?: 
                           type="button"
                           onClick={() => setSeccionModal(sec.id as any)}
                           className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-left transition-all cursor-pointer ${activo
-                              ? 'bg-surface text-brand shadow-xs font-bold border border-line/60 ring-1 ring-brand/15'
-                              : 'text-muted hover:text-ink hover:bg-surface/50 font-medium'
+                            ? 'bg-surface text-brand shadow-xs font-bold border border-line/60 ring-1 ring-brand/15'
+                            : 'text-muted hover:text-ink hover:bg-surface/50 font-medium'
                             }`}
                         >
                           <div

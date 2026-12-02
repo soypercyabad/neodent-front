@@ -15,7 +15,8 @@ export function LoginPage() {
   const searchParams = new URLSearchParams(location.search)
   const redirectParam = searchParams.get('redirect')
 
-  const from: string = redirectParam || location.state?.from?.pathname || HOME
+  const rawFrom: string = redirectParam || location.state?.from?.pathname || HOME
+  const from: string = rawFrom === '/403' ? HOME : rawFrom
 
   if (isLoading) {
     return <SessionLoadingScreen />

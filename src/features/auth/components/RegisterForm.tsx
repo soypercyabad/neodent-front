@@ -20,7 +20,7 @@ const FIELD_DELAY = 600
 
 const INITIAL_VALUES: RegisterInput = {
   tipoDocumento: 'DNI', numeroDocumento: '', nombres: '', apellidoPaterno: '',
-  apellidoMaterno: '', fechaNacimiento: '', telefono: '', correo: '',
+  apellidoMaterno: '', fechaNacimiento: '', genero: '', telefono: '', correo: '',
   password: '', confirmPassword: '', aceptaTerminos: false,
 }
 
@@ -550,6 +550,21 @@ export function RegisterForm({ onSubmit, initialValues }: RegisterFormProps) {
           />
         </Field>
 
+        <Field label="Género" error={errors.genero}>
+          <AnimatedSelect
+            value={values.genero}
+            onChange={val => update('genero', val)}
+            placeholder="Seleccionar género"
+            options={[
+              { value: 'MASCULINO', label: 'Masculino' },
+              { value: 'FEMENINO', label: 'Femenino' },
+            ]}
+            disabled={submitting}
+          />
+        </Field>
+      </div>
+
+      <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Teléfono" error={errors.telefono}>
           <Input icon="phone" placeholder="Ej. 987 654 321" inputMode="tel"
             maxLength={17} autoComplete="tel" value={values.telefono}
@@ -559,14 +574,14 @@ export function RegisterForm({ onSubmit, initialValues }: RegisterFormProps) {
               update('telefono', formatPhone(e.target.value))
             } />
         </Field>
-      </div>
 
-      <Field label="Correo electrónico" error={errors.correo}>
-        <Input type="email" icon="mail" placeholder="Ingresa tu correo"
-          autoComplete="email" value={values.correo} disabled={submitting}
-          trailing={indicador('correo', correoConfirmado)}
-          onChange={e => update('correo', e.target.value)} />
-      </Field>
+        <Field label="Correo electrónico" error={errors.correo}>
+          <Input type="email" icon="mail" placeholder="Ingresa tu correo"
+            autoComplete="email" value={values.correo} disabled={submitting}
+            trailing={indicador('correo', correoConfirmado)}
+            onChange={e => update('correo', e.target.value)} />
+        </Field>
+      </div>
 
       <Field label="Contraseña" error={errors.password}>
         <Input type={showPassword ? 'text' : 'password'} icon="lock"

@@ -17,6 +17,8 @@ export type AnimatedSelectProps = {
   placeholder?: string
   className?: string
   disabled?: boolean
+  searchable?: boolean
+  searchPlaceholder?: string
 }
 
 export function AnimatedSelect({
@@ -27,17 +29,27 @@ export function AnimatedSelect({
   placeholder,
   className,
   disabled = false,
+  searchable = false,
+  searchPlaceholder = 'Buscar...',
 }: AnimatedSelectProps) {
   const [abierto, setAbierto] = useState(false)
   const [abrirArriba, setAbrirArriba] = useState(false)
   const [alturaMaxima, setAlturaMaxima] = useState(240)
+  const [busqueda, setBusqueda] = useState('')
 
   const contenedorRef = useRef<HTMLDivElement>(null)
   const botonRef = useRef<HTMLButtonElement>(null)
+  const inputBusquedaRef = useRef<HTMLInputElement>(null)
   const opcionesRef = useRef<Array<HTMLButtonElement | null>>([])
   const listaId = useId()
 
   const seleccionada = options.find(opcion => opcion.value === value)
+  const opcionesFiltradas =
+    searchable && busqueda.trim()
+      ? options.filter(o =>
+          o.label.toLowerCase().includes(busqueda.trim().toLowerCase()),
+        )
+      : options
   const etiquetaAria = label ?? placeholder ?? 'Seleccionar'
 
   const calcularPosicion = () => {
@@ -53,7 +65,10 @@ export function AnimatedSelect({
     setAlturaMaxima(Math.max(120, Math.min(240, (haciaArriba ? arriba : abajo) - 8)))
   }
 
-  const cerrar = () => setAbierto(false)
+  const cerrar = () => {
+    setAbierto(false)
+    setBusqueda('')
+  }
 
   const abrir = (indice?: number) => {
     if (disabled || options.length === 0) return
@@ -66,7 +81,11 @@ export function AnimatedSelect({
     setAbierto(true)
 
     window.requestAnimationFrame(() => {
-      opcionesRef.current[destino]?.focus()
+      if (searchable) {
+        inputBusquedaRef.current?.focus()
+      } else {
+        opcionesRef.current[destino]?.focus()
+      }
     })
   }
 
@@ -198,46 +217,72 @@ export function AnimatedSelect({
               abrirArriba ? 'bottom-full mb-2' : 'top-full mt-2',
             )}
           >
-            {options.map((opcion, indice) => {
-              const activa = opcion.value === value
-              const bloqueada = Boolean(opcion.disabled)
+            {searchable && (
+              <div className="sticky top-0 z-10 bg-surface pb-1.5 pt-0.5 px-0.5">
+                <div className="relative flex items-center">
+                  <Icon
+                    name="search"
+                    size={14}
+                    className="pointer-events-none absolute left-2.5 text-muted"
+                  />
+                  <input
+                    ref={inputBusquedaRef}
+                    type="text"
+                    value={busqueda}
+                    onChange={e => setBusqueda(e.target.value)}
+                    placeholder={searchPlaceholder}
+                    className="w-full rounded-lg border border-line bg-alt/40 py-1.5 pl-8 pr-2.5 text-xs text-ink placeholder:text-muted focus:border-brand focus:bg-surface focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
-              return (
-                <button
-                  key={opcion.value}
-                  ref={elemento => {
-                    opcionesRef.current[indice] = elemento
-                  }}
-                  type="button"
-                  role="option"
-                  disabled={bloqueada}
-                  aria-selected={activa}
-                  aria-disabled={bloqueada}
-                  onClick={() => {
-                    if (!bloqueada) seleccionar(opcion.value)
-                  }}
-                  onKeyDown={evento => manejarTeclado(evento, indice)}
-                  className={cn(
-                    'flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5',
-                    'text-left text-sm transition-colors duration-150',
-                    'focus-visible:outline-none focus-visible:bg-brand-soft',
-                    bloqueada
-                      ? 'cursor-not-allowed text-muted opacity-40'
-                      : activa
-                        ? 'bg-brand-soft font-semibold text-brand'
-                        : 'text-ink hover:bg-alt',
-                  )}
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    {opcion.label}
-                  </span>
+            {opcionesFiltradas.length > 0 ? (
+              opcionesFiltradas.map((opcion, indice) => {
+                const activa = opcion.value === value
+                const bloqueada = Boolean(opcion.disabled)
 
-                  {activa && (
-                    <Icon name="check" size={16} className="shrink-0 text-brand" />
-                  )}
-                </button>
-              )
-            })}
+                return (
+                  <button
+                    key={opcion.value}
+                    ref={elemento => {
+                      opcionesRef.current[indice] = elemento
+                    }}
+                    type="button"
+                    role="option"
+                    disabled={bloqueada}
+                    aria-selected={activa}
+                    aria-disabled={bloqueada}
+                    onClick={() => {
+                      if (!bloqueada) seleccionar(opcion.value)
+                    }}
+                    onKeyDown={evento => manejarTeclado(evento, indice)}
+                    className={cn(
+                      'flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5',
+                      'text-left text-sm transition-colors duration-150',
+                      'focus-visible:outline-none focus-visible:bg-brand-soft',
+                      bloqueada
+                        ? 'cursor-not-allowed text-muted opacity-40'
+                        : activa
+                          ? 'bg-brand-soft font-semibold text-brand'
+                          : 'text-ink hover:bg-alt',
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate">
+                      {opcion.label}
+                    </span>
+
+                    {activa && (
+                      <Icon name="check" size={16} className="shrink-0 text-brand" />
+                    )}
+                  </button>
+                )
+              })
+            ) : (
+              <p className="py-3 text-center text-xs text-muted">
+                No se encontraron resultados
+              </p>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

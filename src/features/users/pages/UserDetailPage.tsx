@@ -105,7 +105,12 @@ export function UserDetailPage() {
     <div className="space-y-6">
       {/* RETORNO */}
       <div className="flex items-center justify-between">
-        <BackLink to="/usuarios">Volver a personal</BackLink>
+        <BackLink
+          items={[
+            { label: 'Personal', to: '/usuarios' },
+            { label: nombreCompletoTexto || 'Colaborador' },
+          ]}
+        />
       </div>
 
       {/* ESTADO DE CARGA */}

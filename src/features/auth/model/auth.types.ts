@@ -13,6 +13,7 @@ export interface RegisterInput {
   apellidoPaterno: string
   apellidoMaterno: string
   fechaNacimiento: string
+  genero: string
   telefono: string
   correo: string
   password: string

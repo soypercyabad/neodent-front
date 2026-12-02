@@ -279,12 +279,6 @@ export function MyAppointmentsPage() {
                   ? 'Cuando programes una nueva cita, podrás consultar aquí su fecha, horario y especialista.'
                   : 'Aquí podrás consultar tus citas anteriores y las atenciones realizadas.'}
               </p>
-
-              {tab === 'proximas' && (
-                <Button icon="plus" onClick={() => navigate('/mis-citas/nueva')}>
-                  Agendar mi primera cita
-                </Button>
-              )}
             </Card>
           )}
 

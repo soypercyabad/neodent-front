@@ -1,5 +1,5 @@
 export { Avatar } from './Avatar'
-export { BackLink } from './BackLink'
+export { BackLink, type BreadcrumbItem } from './BackLink'
 export { Badge, type BadgeTone } from './Badge'
 export { Button } from './Button'
 export { Card } from './Card'

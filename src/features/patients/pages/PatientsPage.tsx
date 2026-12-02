@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ActionsCell, AnimatedSelect, Avatar, Badge, Button, Card, ConfirmDialog,
-  Icon, PageHead, Pagination, PatientsTableSkeleton, RowActions, SearchInput, Table, TableFoot,
+  Icon, IconButton, PageHead, Pagination, PatientsTableSkeleton, RowActions, SearchInput, Table, TableFoot,
   TableState, Toast, Tooltip, type Column,
 } from '@/shared/components/ui'
 import { ApiError } from '@/shared/api/apiClient'
@@ -17,7 +17,7 @@ const COLUMNS: Column[] = [
   { key: 'nombres', label: 'Paciente', sortable: true },
   { key: 'email', label: 'Contacto', sortable: true },
   { key: 'origenRegistro', label: 'Origen', align: 'center', sortable: true },
-  { label: 'Sede' },
+  { key: 'sedeRegistroNombre', label: 'Sede', sortable: true },
   { key: 'tieneCuenta', label: 'Cuenta', align: 'center', sortable: true },
   { key: 'activo', label: 'Estado', align: 'center', sortable: true },
   { label: 'Acciones', align: 'center' },
@@ -41,8 +41,9 @@ export function PatientsPage() {
   const location = useLocation()
   const { accessToken, user } = useAuth()
 
+  const esAdmin = user?.rol === 'Administrador'
   const puedeGestionar =
-    user?.rol === 'Administrador' ||
+    esAdmin ||
     user?.rol === 'Recepcionista'
 
   const [query, setQuery] = useState('')
@@ -155,7 +156,32 @@ export function PatientsPage() {
     setPage(1)
   }
 
-  const rows = resultado?.contenido ?? []
+  const rows = useMemo(() => {
+    const lista = resultado?.contenido ?? []
+    if (!['sedeRegistroNombre', 'email', 'tieneCuenta', 'activo'].includes(sortColumn)) {
+      return lista
+    }
+    const dir = sortDirection === 'asc' ? 1 : -1
+    return [...lista].sort((a, b) => {
+      if (sortColumn === 'sedeRegistroNombre') {
+        const va = (a.sedeRegistroNombre || '').toLowerCase()
+        const vb = (b.sedeRegistroNombre || '').toLowerCase()
+        return va.localeCompare(vb, 'es') * dir
+      }
+      if (sortColumn === 'email') {
+        const va = (a.email || '').toLowerCase()
+        const vb = (b.email || '').toLowerCase()
+        return va.localeCompare(vb, 'es') * dir
+      }
+      if (sortColumn === 'tieneCuenta') {
+        return ((a.tieneCuenta ? 1 : 0) - (b.tieneCuenta ? 1 : 0)) * dir
+      }
+      if (sortColumn === 'activo') {
+        return ((a.activo ? 1 : 0) - (b.activo ? 1 : 0)) * dir
+      }
+      return 0
+    })
+  }, [resultado, sortColumn, sortDirection])
   const totalPages = Math.max(1, resultado?.totalPaginas ?? 1)
   const totalElementos = resultado?.totalElementos ?? 0
   const inicio = (page - 1) * PAGE_SIZE
@@ -222,23 +248,11 @@ export function PatientsPage() {
         title="Pacientes"
         description="Consulta y administra los pacientes registrados en NeoDents."
         actions={
-          <div className="flex items-center gap-2">
-            {puedeGestionar && (
-              <Button icon="plus" onClick={() => navigate('/pacientes/nuevo')}>
-                Registrar paciente
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              onClick={() => setActualizacion(n => n + 1)}
-              disabled={loading}
-              aria-label="Actualizar listado de pacientes"
-              tooltip="Actualizar listado de pacientes"
-              className="px-3"
-            >
-              <Icon name="refreshCw" size={17} className={loading ? 'animate-spin' : ''} />
+          puedeGestionar ? (
+            <Button icon="plus" onClick={() => navigate('/pacientes/nuevo')}>
+              Registrar paciente
             </Button>
-          </div>
+          ) : undefined
         }
       />
 
@@ -453,45 +467,51 @@ export function PatientsPage() {
 
                   {/* ACCIONES */}
                   <ActionsCell align="center">
-                    <RowActions
-                      actions={[
-                        {
-                          label: 'Ver detalle',
-                          icon: 'eye',
-                          onClick: () => navigate(`/pacientes/${p.id}`),
-                        },
-                        {
-                          label: 'Historia Clínica y Odontograma',
-                          icon: 'tooth',
-                          onClick: () => navigate(`/pacientes/${p.id}/historia-clinica`),
-                        },
-                        {
-                          label: 'Editar',
-                          icon: 'edit',
-                          onClick: () => navigate(`/pacientes/${p.id}/editar`),
-                          show: puedeGestionar && p.activo,
-                        },
-                        {
-                          label: 'Reenviar invitación',
-                          icon: 'mail',
-                          onClick: () => setAccion({ tipo: 'invitar', paciente: p }),
-                          show: puedeGestionar && p.activo && !p.tieneCuenta && !!p.email,
-                          dividerBefore: true,
-                        },
-                        {
-                          label: p.activo ? 'Desactivar paciente' : 'Activar paciente',
-                          icon: p.activo ? 'xCircle' : 'checkCircle',
-                          onClick: () =>
-                            setAccion({
-                              tipo: p.activo ? 'desactivar' : 'activar',
-                              paciente: p,
-                            }),
-                          show: puedeGestionar,
-                          variant: p.activo ? 'danger' : 'success',
-                          dividerBefore: true,
-                        },
-                      ]}
-                    />
+                    {!puedeGestionar ? (
+                      <IconButton
+                        icon="eye"
+                        size={32}
+                        iconSize={16}
+                        tooltip="Ver expediente"
+                        aria-label={`Ver expediente de ${nombreCompleto(p)}`}
+                        onClick={() => navigate(`/pacientes/${p.id}/historia-clinica`)}
+                      />
+                    ) : (
+                      <RowActions
+                        actions={[
+                          {
+                            label: 'Ver detalle',
+                            icon: 'eye',
+                            onClick: () => navigate(`/pacientes/${p.id}`),
+                          },
+                          {
+                            label: 'Editar',
+                            icon: 'edit',
+                            onClick: () => navigate(`/pacientes/${p.id}/editar`),
+                            show: p.activo,
+                          },
+                          {
+                            label: 'Reenviar invitación',
+                            icon: 'mail',
+                            onClick: () => setAccion({ tipo: 'invitar', paciente: p }),
+                            show: p.activo && !p.tieneCuenta && !!p.email,
+                            dividerBefore: true,
+                          },
+                          {
+                            label: p.activo ? 'Desactivar paciente' : 'Activar paciente',
+                            icon: p.activo ? 'xCircle' : 'checkCircle',
+                            onClick: () =>
+                              setAccion({
+                                tipo: p.activo ? 'desactivar' : 'activar',
+                                paciente: p,
+                              }),
+                            show: esAdmin,
+                            variant: p.activo ? 'danger' : 'success',
+                            dividerBefore: true,
+                          },
+                        ]}
+                      />
+                    )}
                   </ActionsCell>
                 </tr>
               ))}

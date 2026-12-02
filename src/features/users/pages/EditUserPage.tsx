@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { AnimatedSelect, Avatar, Button, Card, Field, FieldCheck, FieldError, Input, MultiSelectChips, PageHead } from '@/shared/components/ui'
+import { AnimatedSelect, Avatar, BackLink, Button, Card, DateField, Field, FieldCheck, FieldError, Icon, Input, MultiSelectChips, PageHead } from '@/shared/components/ui'
 import { apiBlob, ApiError } from '@/shared/api/apiClient'
 import { documentTypesApi, type TipoDocumentoOption } from '@/shared/api/documentTypesApi'
 import { useAuth } from '@/features/auth'
@@ -16,7 +16,7 @@ const PHONE_RE = /^\+?\d{7,15}$/
 const FIELD_DELAY = 600
 const INITIAL = {
   numeroDocumento: '', nombres: '', apellidoPaterno: '', apellidoMaterno: '',
-  telefono: '', correo: '', numeroColegiatura: '', nuevaContrasena: '',
+  telefono: '', fechaNacimiento: '', genero: '', correo: '', numeroColegiatura: '', nuevaContrasena: '',
 }
 
 type FormKey = keyof typeof INITIAL
@@ -185,6 +185,8 @@ export function EditUserPage() {
           apellidoPaterno: u.apellidoPaterno,
           apellidoMaterno: u.apellidoMaterno ?? '',
           telefono: u.telefono ? formatPhone(u.telefono) : '',
+          fechaNacimiento: u.fechaNacimiento ?? '',
+          genero: u.genero ?? '',
           correo: u.correo,
           numeroColegiatura: u.numeroColegiatura ?? '',
           nuevaContrasena: '',
@@ -481,6 +483,8 @@ export function EditUserPage() {
           apellidoPaterno: form.apellidoPaterno.trim(),
           apellidoMaterno: form.apellidoMaterno.trim() || null,
           telefono: cleanPhone(form.telefono) || null,
+          fechaNacimiento: form.fechaNacimiento || null,
+          genero: form.genero || null,
           numeroColegiatura: esOdontologo ? form.numeroColegiatura.trim() : null,
           especialidadIds: esOdontologo ? especialidadIds.map(Number) : [],
         },
@@ -560,29 +564,45 @@ export function EditUserPage() {
 
   return (
     <>
+      <BackLink
+        to="/usuarios"
+        items={[
+          { label: 'Personal', to: '/usuarios' },
+          { label: 'Editar trabajador' },
+        ]}
+      />
       <PageHead
         title="Editar trabajador"
         description={`Actualiza la información y permisos de ${usuario.nombres} ${usuario.apellidoPaterno}.`}
-        actions={
-          <Button variant="outline" onClick={() => navigate(`/usuarios/${usuarioId}`)} disabled={saving}>
-            Cancelar edición
-          </Button>
-        }
       />
 
-      <Card className="mx-auto w-full min-w-0 max-w-5xl overflow-visible p-4 sm:p-7 lg:p-8">
+      <Card className="mx-auto w-full min-w-0 max-w-5xl overflow-visible p-0">
+        {/* Cabecera del formulario */}
+        <div className="bg-gradient-to-r from-brand-soft/60 to-transparent px-5 py-4 border-b border-line flex items-center gap-3">
+          <span className="grid size-9 place-items-center rounded-xl bg-brand text-white shadow-sm shrink-0">
+            <Icon name="user" size={18} />
+          </span>
+          <div>
+            <h2 className="text-sm font-bold text-ink">Editar trabajador</h2>
+            <p className="text-xs text-muted">
+              Actualiza los roles, datos personales y perfil profesional de {usuario.nombres} {usuario.apellidoPaterno}.
+            </p>
+          </div>
+        </div>
+
         <form
           onSubmit={guardar}
           noValidate
-          className="min-w-0 space-y-5"
+          className="min-w-0 space-y-6 p-5 sm:p-6"
         >
-          <div>
-            <label className="mb-2 block text-[0.92rem] font-bold text-ink">
-              Roles del trabajador{' '}
-              <span className="text-danger">
-                *
-              </span>
-            </label>
+          {/* PANEL 1: ROLES */}
+          <div className="rounded-xl border border-line bg-alt/30 p-4">
+            <div className="flex items-center gap-2 mb-3 pb-2 border-b border-line/60">
+              <span className="flex items-center justify-center w-5 h-5 rounded-full bg-brand text-white text-[11px] font-bold">1</span>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
+                Roles y Permisos del Trabajador <span className="text-danger">*</span>
+              </h3>
+            </div>
 
             <MultiSelectChips
               options={rolOptions}
@@ -610,7 +630,16 @@ export function EditUserPage() {
             )}
           </div>
 
-          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* PANEL 2: IDENTIFICACIÓN Y DATOS PERSONALES */}
+          <div className="rounded-xl border border-line bg-alt/30 p-4 space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-line/60">
+              <span className="flex items-center justify-center w-5 h-5 rounded-full bg-brand text-white text-[11px] font-bold">2</span>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
+                Identificación y Datos Personales <span className="text-danger">*</span>
+              </h3>
+            </div>
+
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
               label="Tipo de documento *"
               error={errors.tipoDocumento}
@@ -750,6 +779,45 @@ export function EditUserPage() {
               />
             </Field>
 
+            <Field label="Fecha de nacimiento">
+              <DateField
+                value={form.fechaNacimiento}
+                onChange={val => update('fechaNacimiento', val)}
+                placeholder="dd/mm/aaaa"
+                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}
+                min="1900-01-01"
+                align="left"
+                defaultViewDate="1995-01-01"
+                disabled={saving}
+              />
+            </Field>
+
+            <Field label="Género">
+              <AnimatedSelect
+                value={form.genero}
+                onChange={val => update('genero', val)}
+                placeholder="Seleccionar género"
+                options={[
+                  { value: 'MASCULINO', label: 'Masculino' },
+                  { value: 'FEMENINO', label: 'Femenino' },
+                ]}
+                disabled={saving}
+              />
+            </Field>
+            </div>
+          </div>
+
+          {/* PANEL 3: INFORMACIÓN DE CONTACTO Y CUENTA DE ACCESO */}
+          <div className="rounded-xl border border-line bg-alt/30 p-4 space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-line/60">
+              <span className="flex items-center justify-center w-5 h-5 rounded-full bg-brand text-white text-[11px] font-bold">3</span>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
+                Información de Contacto y Cuenta de Acceso <span className="text-danger">*</span>
+              </h3>
+            </div>
+
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+
             <Field
               label="Teléfono"
               error={errors.telefono}
@@ -835,6 +903,7 @@ export function EditUserPage() {
               }
             />
           </Field>
+          </div>
 
           <AnimatePresence initial={false}>
             {esOdontologo && (
@@ -1014,9 +1083,7 @@ export function EditUserPage() {
               type="button"
               variant="outline"
               onClick={() =>
-                navigate(
-                  `/usuarios/${usuarioId}`,
-                )
+                navigate('/usuarios')
               }
               disabled={saving}
             >

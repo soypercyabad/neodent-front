@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { AnimatedSelect, Button, Card, Field, FieldCheck, FieldError, Icon, Input, MultiSelectChips, PageHead } from '@/shared/components/ui'
+import { AnimatedSelect, BackLink, Button, Card, DateField, Field, FieldCheck, FieldError, Icon, Input, MultiSelectChips, PageHead } from '@/shared/components/ui'
 import { ApiError } from '@/shared/api/apiClient'
 import { documentTypesApi, type TipoDocumentoOption } from '@/shared/api/documentTypesApi'
 import { useAuth } from '@/features/auth'
@@ -14,7 +14,7 @@ import { rolBadgeInfo } from '../model/users.helpers'
 
 const INITIAL = {
   numeroDocumento: '', nombres: '', apellidoPaterno: '', apellidoMaterno: '',
-  telefono: '', correo: '', numeroColegiatura: '',
+  telefono: '', fechaNacimiento: '', genero: '', correo: '', numeroColegiatura: '',
 }
 
 const PHONE_RE = /^\+?\d{7,15}$/
@@ -534,6 +534,8 @@ export function NewUserPage() {
         apellidoPaterno: form.apellidoPaterno.trim(),
         apellidoMaterno: form.apellidoMaterno.trim() || null,
         telefono: cleanPhone(form.telefono) || null,
+        fechaNacimiento: form.fechaNacimiento || null,
+        genero: form.genero || null,
         numeroColegiatura: esOdontologo
           ? form.numeroColegiatura.trim()
           : null,
@@ -643,14 +645,16 @@ export function NewUserPage() {
 
   return (
     <>
+      <BackLink
+        to="/usuarios"
+        items={[
+          { label: 'Personal', to: '/usuarios' },
+          { label: 'Registrar trabajador' },
+        ]}
+      />
       <PageHead
         title="Registrar trabajador"
         description="Configura sus datos personales, acceso al sistema y, si corresponde, su perfil profesional."
-        actions={
-          <Button variant="outline" onClick={() => navigate('/usuarios')} disabled={saving}>
-            Volver a usuarios
-          </Button>
-        }
       />
 
       <Card className="mx-auto w-full min-w-0 max-w-5xl overflow-hidden border border-brand/30 shadow-md">
@@ -831,7 +835,7 @@ export function NewUserPage() {
             </div>
             </div>
 
-            <div className="grid w-full min-w-0 max-w-full grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-4">
               <Field label="Nombres *" error={errors.nombres}>
                 <Input
                   icon="user"
@@ -844,29 +848,59 @@ export function NewUserPage() {
                 />
               </Field>
 
-              <Field label="Apellido paterno *" error={errors.apellidoPaterno}>
-                <Input
-                  icon="user"
-                  placeholder="Ej. Rojas"
-                  value={form.apellidoPaterno}
-                  onChange={e => update('apellidoPaterno', e.target.value)}
-                  onBlur={() => marcar('apellidoPaterno')}
-                  trailing={check('apellidoPaterno')}
-                  disabled={camposBloqueados || saving}
-                />
-              </Field>
+              <div className="grid w-full min-w-0 max-w-full grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Apellido paterno *" error={errors.apellidoPaterno}>
+                  <Input
+                    icon="user"
+                    placeholder="Ej. Rojas"
+                    value={form.apellidoPaterno}
+                    onChange={e => update('apellidoPaterno', e.target.value)}
+                    onBlur={() => marcar('apellidoPaterno')}
+                    trailing={check('apellidoPaterno')}
+                    disabled={camposBloqueados || saving}
+                  />
+                </Field>
 
-              <Field label="Apellido materno" error={errors.apellidoMaterno}>
-                <Input
-                  icon="user"
-                  placeholder="Opcional"
-                  value={form.apellidoMaterno}
-                  onChange={e => update('apellidoMaterno', e.target.value)}
-                  onBlur={() => marcar('apellidoMaterno')}
-                  trailing={check('apellidoMaterno')}
-                  disabled={camposBloqueados || saving}
-                />
-              </Field>
+                <Field label="Apellido materno" error={errors.apellidoMaterno}>
+                  <Input
+                    icon="user"
+                    placeholder="Opcional"
+                    value={form.apellidoMaterno}
+                    onChange={e => update('apellidoMaterno', e.target.value)}
+                    onBlur={() => marcar('apellidoMaterno')}
+                    trailing={check('apellidoMaterno')}
+                    disabled={camposBloqueados || saving}
+                  />
+                </Field>
+              </div>
+
+              <div className="grid w-full min-w-0 max-w-full grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Fecha de nacimiento">
+                  <DateField
+                    value={form.fechaNacimiento}
+                    onChange={val => update('fechaNacimiento', val)}
+                    placeholder="dd/mm/aaaa"
+                    max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}
+                    min="1900-01-01"
+                    align="left"
+                    defaultViewDate="1995-01-01"
+                    disabled={saving}
+                  />
+                </Field>
+
+                <Field label="Género">
+                  <AnimatedSelect
+                    value={form.genero}
+                    onChange={val => update('genero', val)}
+                    placeholder="Seleccionar género"
+                    options={[
+                      { value: 'MASCULINO', label: 'Masculino' },
+                      { value: 'FEMENINO', label: 'Femenino' },
+                    ]}
+                    disabled={saving}
+                  />
+                </Field>
+              </div>
             </div>
           </div>
 

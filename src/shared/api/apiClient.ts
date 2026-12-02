@@ -34,6 +34,15 @@ type SessionExpiredHandler = () => void
 let tokenRefresher: TokenRefresher | null = null
 let sessionExpiredHandler: SessionExpiredHandler | null = null
 let refreshPromise: Promise<string | null> | null = null
+let currentAccessToken: string | null = null
+
+export function setCurrentAccessToken(token: string | null) {
+  currentAccessToken = token
+}
+
+export function getCurrentAccessToken(): string | null {
+  return currentAccessToken
+}
 
 export function setTokenRefresher(refresher: TokenRefresher | null) {
   tokenRefresher = refresher
@@ -85,7 +94,12 @@ export async function apiRequest<T>(
   }
 
   if (esFormData) headers.delete('Content-Type')
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  const tokenEfectivo = _retry
+    ? accessToken
+    : accessToken && !esRutaDeAutenticacion(path)
+      ? (currentAccessToken ?? accessToken)
+      : accessToken
+  if (tokenEfectivo) headers.set('Authorization', `Bearer ${tokenEfectivo}`)
 
   const response = await fetch(`${API_URL}${path}`, {
     ...requestOptions,
@@ -94,9 +108,19 @@ export async function apiRequest<T>(
   })
 
   if (response.status === 401 && !_retry && !esRutaDeAutenticacion(path) && tokenRefresher) {
+    // Si otra petición paralela ya renovó el token mientras esta iba en vuelo, reintentar directo
+    if (currentAccessToken && currentAccessToken !== tokenEfectivo) {
+      return apiRequest<T>(path, {
+        ...options,
+        accessToken: currentAccessToken,
+        _retry: true,
+      })
+    }
+
     const nuevoAccessToken = await renovarAccessToken()
 
     if (nuevoAccessToken) {
+      currentAccessToken = nuevoAccessToken
       return apiRequest<T>(path, {
         ...options,
         accessToken: nuevoAccessToken,
@@ -138,18 +162,24 @@ export async function apiBlob(
   accessToken: string,
   retry = false,
 ): Promise<Blob> {
+  const tokenEfectivo = retry ? accessToken : (currentAccessToken ?? accessToken)
   const response = await fetch(`${API_URL}${path}`, {
     method: 'GET',
     credentials: 'include',
     headers: {
-      Authorization: `Bearer ${accessToken}`,
+      Authorization: `Bearer ${tokenEfectivo}`,
     },
   })
 
   if (response.status === 401 && !retry && !esRutaDeAutenticacion(path) && tokenRefresher) {
+    if (currentAccessToken && currentAccessToken !== tokenEfectivo) {
+      return apiBlob(path, currentAccessToken, true)
+    }
+
     const nuevoAccessToken = await renovarAccessToken()
 
     if (nuevoAccessToken) {
+      currentAccessToken = nuevoAccessToken
       return apiBlob(path, nuevoAccessToken, true)
     }
 

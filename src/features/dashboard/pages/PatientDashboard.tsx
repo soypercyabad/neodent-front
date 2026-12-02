@@ -101,7 +101,7 @@ function NextAppointment({ cita }: { cita: PatientDashboardCita | null }) {
   return (
     <motion.section {...appear}>
       <div className="relative overflow-hidden rounded-[24px] bg-[#0053db] p-6 text-white shadow-[0_12px_30px_rgba(36,111,233,0.16)] sm:p-8">
-        <div className="pointer-events-none absolute -right-14 -top-20 size-64 rounded-full border-[35px] border-white/10" />
+        <div className="pointer-events-none absolute -right-14 -top-20 size-64 rounded-full border-[35px] border-white/30" />
         <div className="pointer-events-none absolute -bottom-28 right-32 size-48 rounded-full bg-white/5" />
 
         <div className="relative">

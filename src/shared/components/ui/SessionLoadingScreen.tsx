@@ -66,7 +66,7 @@ export function SessionLoadingScreen({
         </div>
 
         {/* Barra de progreso indeterminada elegante */}
-        <div className="relative h-1 w-44 overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700/60 mb-3.5">
+        <div className="relative h-1 w-44 overflow-hidden rounded-full bg-slate-200/80 mb-3.5">
           <motion.div
             className="absolute h-full rounded-full bg-gradient-to-r from-brand via-sky-400 to-brand"
             animate={{

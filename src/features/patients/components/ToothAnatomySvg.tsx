@@ -54,7 +54,7 @@ export const ToothAnatomySvg: FC<ToothAnatomyProps> = ({
   return (
     <svg
       viewBox="0 0 52 86"
-      className={`w-9 sm:w-10 h-[68px] sm:h-[72px] transition-all duration-150 ${
+      className={`w-8 sm:w-10 h-[62px] sm:h-[72px] transition-all duration-150 shrink-0 ${
         isSelected ? 'scale-105 drop-shadow-md' : 'hover:scale-102'
       } ${className}`}
       aria-label={`Pieza dental ${numeroPieza}`}

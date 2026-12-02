@@ -25,6 +25,7 @@ type Values = {
   apellidoPaterno: string
   apellidoMaterno: string
   fechaNacimiento: string
+  genero: string
   telefono: string
   email: string
   direccion: string
@@ -52,6 +53,8 @@ interface Props {
   paciente?: PacienteResponse | null
   initialTipoDocumento?: string
   initialNumeroDocumento?: string
+  /** Si es true (ej. Recepcionista), solo permite editar teléfono, correo y dirección. */
+  soloContacto?: boolean
   saving?: boolean
   onSubmit: (data: CrearPacienteRequest | ActualizarPacienteRequest) => Promise<void>
   onCancel: () => void
@@ -61,6 +64,7 @@ export function PatientForm({
   paciente,
   initialTipoDocumento = 'DNI',
   initialNumeroDocumento = '',
+  soloContacto = false,
   saving = false,
   onSubmit,
   onCancel,
@@ -78,6 +82,7 @@ export function PatientForm({
     apellidoPaterno: paciente?.apellidoPaterno ?? '',
     apellidoMaterno: paciente?.apellidoMaterno ?? '',
     fechaNacimiento: paciente?.fechaNacimiento ?? '',
+    genero: paciente?.genero ?? '',
     telefono: paciente?.telefono ? formatPhone(paciente.telefono) : '',
     email: paciente?.email ?? '',
     direccion: paciente?.direccion ?? '',
@@ -118,7 +123,8 @@ export function PatientForm({
   }, [values.numeroDocumento, minDoc, maxDoc, esDni])
 
   const documentoListo = esDni ? dniValidado : manualReady
-  const camposBloqueados = !editing && esDni ? !dniValidado || datosAutomaticos : false
+  const restringidoContacto = editing && soloContacto
+  const camposBloqueados = restringidoContacto || (!editing && esDni ? !dniValidado || datosAutomaticos : false)
 
   // Para documentos distintos a DNI: validar formato con delay
   useEffect(() => {
@@ -335,14 +341,15 @@ export function PatientForm({
 
     if (editing) {
       await onSubmit({
-        nombres: values.nombres.trim(),
-        apellidoPaterno: values.apellidoPaterno.trim(),
-        apellidoMaterno: values.apellidoMaterno.trim() || null,
-        fechaNacimiento: values.fechaNacimiento || null,
+        nombres: restringidoContacto && paciente ? paciente.nombres : values.nombres.trim(),
+        apellidoPaterno: restringidoContacto && paciente ? paciente.apellidoPaterno : values.apellidoPaterno.trim(),
+        apellidoMaterno: restringidoContacto && paciente ? (paciente.apellidoMaterno ?? null) : (values.apellidoMaterno.trim() || null),
+        fechaNacimiento: restringidoContacto && paciente ? (paciente.fechaNacimiento ?? null) : (values.fechaNacimiento || null),
+        genero: restringidoContacto && paciente ? (paciente.genero ?? null) : (values.genero || null),
         telefono: cleanPhone(values.telefono) || null,
         email: values.email.trim().toLowerCase() || null,
         direccion: values.direccion.trim() || null,
-        sedeId: values.sedeId || null,
+        sedeId: restringidoContacto && paciente ? (paciente.sedeRegistroId ?? null) : (values.sedeId || null),
       })
       return
     }
@@ -354,6 +361,7 @@ export function PatientForm({
       apellidoPaterno: values.apellidoPaterno.trim(),
       apellidoMaterno: values.apellidoMaterno.trim() || null,
       fechaNacimiento: values.fechaNacimiento || null,
+      genero: values.genero || null,
       telefono: cleanPhone(values.telefono) || null,
       email: values.email.trim().toLowerCase() || null,
       direccion: values.direccion.trim() || null,
@@ -507,11 +515,18 @@ export function PatientForm({
 
         {/* PANEL 2: DATOS PERSONALES */}
         <div className="rounded-xl border border-line bg-alt/30 p-4">
-          <div className="flex items-center gap-2 mb-3 pb-2 border-b border-line/60">
-            <span className="flex items-center justify-center w-5 h-5 rounded-full bg-brand text-white text-[11px] font-bold">2</span>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
-              Datos Personales del Paciente <span className="text-danger">*</span>
-            </h3>
+          <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-line/60">
+            <div className="flex items-center gap-2">
+              <span className="flex items-center justify-center w-5 h-5 rounded-full bg-brand text-white text-[11px] font-bold">2</span>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
+                Datos Personales del Paciente <span className="text-danger">*</span>
+              </h3>
+            </div>
+            {restringidoContacto && (
+              <span className="text-[11px] font-medium text-muted">
+                Solo editable por Administrador
+              </span>
+            )}
           </div>
 
           <div className="space-y-4">
@@ -550,18 +565,33 @@ export function PatientForm({
               </Field>
             </div>
 
-            <Field label="Fecha de nacimiento" error={errors.fechaNacimiento}>
-              <DateField
-                value={values.fechaNacimiento}
-                onChange={val => set('fechaNacimiento', val)}
-                placeholder="dd/mm/aaaa"
-                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}
-                min="1900-01-01"
-                align="left"
-                defaultViewDate="2000-01-01"
-                disabled={saving}
-              />
-            </Field>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Field label="Fecha de nacimiento" error={errors.fechaNacimiento}>
+                <DateField
+                  value={values.fechaNacimiento}
+                  onChange={val => set('fechaNacimiento', val)}
+                  placeholder="dd/mm/aaaa"
+                  max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}
+                  min="1900-01-01"
+                  align="left"
+                  defaultViewDate="2000-01-01"
+                  disabled={saving || restringidoContacto}
+                />
+              </Field>
+
+              <Field label="Género">
+                <AnimatedSelect
+                  value={values.genero}
+                  onChange={val => set('genero', val)}
+                  placeholder="Seleccionar género"
+                  options={[
+                    { value: 'MASCULINO', label: 'Masculino' },
+                    { value: 'FEMENINO', label: 'Femenino' },
+                  ]}
+                  disabled={saving || restringidoContacto}
+                />
+              </Field>
+            </div>
           </div>
         </div>
 
@@ -637,7 +667,7 @@ export function PatientForm({
                     })),
                   ]}
                   onChange={val => setValues(v => ({ ...v, sedeId: val ? Number(val) : null }))}
-                  disabled={saving}
+                  disabled={saving || restringidoContacto}
                   className="w-full"
                 />
               </Field>

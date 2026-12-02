@@ -27,6 +27,7 @@ export interface PacienteResponse {
   apellidoPaterno: string
   apellidoMaterno: string | null
   fechaNacimiento: string | null
+  genero?: string | null
   telefono: string | null
   email: string | null
   direccion: string | null
@@ -59,6 +60,7 @@ export interface CrearPacienteRequest {
   apellidoPaterno: string
   apellidoMaterno: string | null
   fechaNacimiento: string | null
+  genero?: string | null
   telefono: string | null
   email: string | null
   direccion: string | null
@@ -71,6 +73,7 @@ export interface ActualizarPacienteRequest {
   apellidoPaterno: string
   apellidoMaterno: string | null
   fechaNacimiento: string | null
+  genero?: string | null
   telefono: string | null
   email: string | null
   direccion: string | null

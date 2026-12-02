@@ -63,6 +63,11 @@ export const serviciosApi = {
     return apiRequest<Servicio[]>('/api/servicios', { accessToken: token })
   },
 
+  /** Catálogo de servicios activos accesible para Odontólogo, Recepcionista, Admin y Paciente */
+  listarCatalogo(token: string) {
+    return apiRequest<Servicio[]>('/api/citas/catalogo/servicios', { accessToken: token })
+  },
+
   listarPaginado(token: string, params: ServicioListarParams = {}) {
     const sp = new URLSearchParams()
     if (params.buscar) sp.set('buscar', params.buscar)
