@@ -2042,6 +2042,7 @@ export function AppointmentDetailPage() {
                   )}
 
                   {/* CARD DE PAGOS Y COMPROBANTES - ESTRUCTURA VISUAL NEODENT */}
+                  {cita.estado !== 'CANCELADA' && cita.estado !== 'NO_ASISTIO' && (
                   <Card className="p-6">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
@@ -2170,6 +2171,7 @@ export function AppointmentDetailPage() {
                       </div>
                     )}
                   </Card>
+                  )}
                 </div>
               </div>
             </div>
